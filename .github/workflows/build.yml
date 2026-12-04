@@ -1,33 +1,76 @@
 name: Build AviSynth+
 
-on: [push]
+# MSVC (Windows), GCC (Linux) and Apple clang (macOS) builds.
+#
+# Started by release.yml (Actions > "Build and release AviSynth+" > Run workflow) together with clang.yml.
+# With a release tag, all jobs build with it (it goes into the version info, git describe); release.yml then
+# publishes the zips. Without a tag: build only (artifacts).
+
+on:
+  # called by release.yml ("Build and release AviSynth+" > Run workflow), which runs build.yml and clang.yml
+  # at the same time and makes the release; no build on push
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release tag; empty: build only'
+        required: false
+        type: string
+        default: ''
+
+env:
+  # the release tag passed by release.yml; empty: build only
+  RELEASE_TAG: ${{ inputs.tag }}
 
 jobs:
   build:
     name: ${{ matrix.config.name }}
     runs-on: ${{ matrix.config.os }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       matrix:
         config:
-        - {name: "Windows Latest x64", os: windows-latest, cmake-parameters: "-A x64"}
-        - {name: "Windows Latest x86", os: windows-latest, cmake-parameters: "-A Win32"}
-        - {name: "Ubuntu 22.04 x64", os: ubuntu-22.04}
-        - {name: "Ubuntu 24.04 x64", os: ubuntu-24.04}
-        - {name: "Ubuntu 24.04 arm64", os: ubuntu-24.04-arm}
+        - {name: "Windows Latest x64", os: windows-latest, cmake-parameters: "-A x64", artifact: avisynth-msvc-x64}
+        - {name: "Windows Latest x86", os: windows-latest, cmake-parameters: "-A Win32", artifact: avisynth-msvc-x86}
+        - {name: "Ubuntu 22.04 x64", os: ubuntu-22.04, artifact: avisynth-linux-gcc-ubuntu22.04-x64}
+        - {name: "Ubuntu 24.04 x64", os: ubuntu-24.04, artifact: avisynth-linux-gcc-ubuntu24.04-x64}
+        - {name: "Ubuntu 24.04 arm64", os: ubuntu-24.04-arm, artifact: avisynth-linux-gcc-ubuntu24.04-arm64}
         # macOS: the plugin dependencies from Homebrew (ImageSeq: DevIL, TimeStretch: SoundTouch), so all four
         # plugins are built; the check step below verifies the CPU, the SIMD choice and the plugin count
         - {name: "macOS Latest arm64", os: macos-latest, brew: "devil sound-touch",
-           cmake-parameters: "-DCMAKE_PREFIX_PATH=$(brew --prefix)", mac-arch: arm64, mac-simd: NEON, mac-plugins: 4}
+           cmake-parameters: "-DCMAKE_PREFIX_PATH=$(brew --prefix)", mac-arch: arm64, mac-simd: NEON, mac-plugins: 4,
+           artifact: avisynth-macos-arm64}
         # the Intel half of a universal package, built on the Apple silicon runner: the SIMD choice must follow
         # CMAKE_OSX_ARCHITECTURES, not the host (3.7.6 failed here). No Homebrew libraries: they are arm64 only.
         - {name: "macOS Latest x86_64 (cross)", os: macos-latest,
-           cmake-parameters: "-DCMAKE_OSX_ARCHITECTURES=x86_64", mac-arch: x86_64, mac-simd: INTEL, mac-plugins: 2}
+           cmake-parameters: "-DCMAKE_OSX_ARCHITECTURES=x86_64", mac-arch: x86_64, mac-simd: INTEL, mac-plugins: 2,
+           artifact: avisynth-macos-x86_64}
 
     steps:
     - uses: actions/checkout@v7
       with:
         submodules: ${{ matrix.config.checkout-submodules }}
         fetch-depth: 0
+
+    # The release tag (if any) is put on HEAD here, so the build's version info carries it. Otherwise
+    # avs_core/Version.cmake still needs some tag (git describe --tags): when the repo has none, a local,
+    # never pushed ci-<run> tag is made.
+    - name: version tag
+      run: |
+        if [ -n "$RELEASE_TAG" ]; then
+          git check-ref-format "refs/tags/$RELEASE_TAG" || { echo "::error::'$RELEASE_TAG' is not a valid tag name"; exit 1; }
+          if git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
+            if [ "$(git rev-list -n 1 "$RELEASE_TAG")" != "$(git rev-parse HEAD)" ]; then
+              echo "::error::tag $RELEASE_TAG already exists on another commit; choose a new tag name"; exit 1
+            fi
+          else
+            git tag "$RELEASE_TAG" HEAD
+          fi
+        elif ! git describe --tags --abbrev=0 >/dev/null 2>&1; then
+          git tag "ci-${GITHUB_RUN_NUMBER}" HEAD
+        fi
+        echo "newest tag: $(git describe --tags --abbrev=0)"
 
     - name: dependencies (Homebrew)
       if: matrix.config.brew
@@ -36,7 +79,11 @@ jobs:
 
     - name: configure
       run: |
-        cmake -S . -B avisynth-build -DCMAKE_BUILD_TYPE=Release ${{ matrix.config.cmake-parameters }}
+        # Windows: install prefix dist (the plugin folder follows from it). Linux/macOS: the default prefix
+        # /usr/local stays (it is compiled in as the system plugin folder); the install step uses DESTDIR.
+        prefix=""
+        if [ "$RUNNER_OS" = Windows ]; then prefix="-DCMAKE_INSTALL_PREFIX=$(cygpath -m "$PWD/dist")"; fi
+        cmake -S . -B avisynth-build -DCMAKE_BUILD_TYPE=Release $prefix ${{ matrix.config.cmake-parameters }}
 
     - name: build
       run: |
@@ -61,3 +108,18 @@ jobs:
         n=$(echo "$plugins" | grep -c .)
         echo "$n plugins, expected ${{ matrix.config.mac-plugins }}"
         test "$n" -eq ${{ matrix.config.mac-plugins }}
+
+    - name: install
+      run: |
+        if [ "$RUNNER_OS" = Windows ]; then
+          cmake --install avisynth-build --config Release
+        else
+          DESTDIR="$PWD/dist" cmake --install avisynth-build
+        fi
+        find dist -type f \( -name '*.dll' -o -name '*.so*' -o -name '*.dylib' \) | sort
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ${{ matrix.config.artifact }}
+        path: dist
+        if-no-files-found: error

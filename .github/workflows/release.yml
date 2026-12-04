@@ -1,0 +1,80 @@
+name: Build and release AviSynth+
+
+# Actions > "Build and release AviSynth+" > Run workflow starts both builds at the same time:
+#   clang.yml : ClangCL x64/Win32, llvm-mingw x64/ARM64, Linux clang x64/arm64 (all plugins)
+#   build.yml : MSVC x64/x86, Linux GCC (Ubuntu 22.04/24.04, x64/arm64), macOS arm64/x86_64
+# Tag left empty: build only; the zips are under this run's Artifacts.
+# Tag typed in (any valid git tag name, e.g. v3.7.6-1): everything builds with it, and when all jobs have
+# passed, one GitHub release named after it gets all 13 zips. The tag is made on the chosen branch's newest
+# commit. Running again with the same tag replaces the zips of that release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v3.7.6-1). Empty: build only, no release'
+        required: false
+        type: string
+        default: ''
+      prerelease:
+        description: 'Mark the release as a pre-release'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: true
+
+jobs:
+  clang:
+    name: Clang
+    uses: ./.github/workflows/clang.yml
+    with:
+      tag: ${{ inputs.tag }}
+
+  msvc-gcc-macos:
+    name: MSVC, GCC, macOS
+    uses: ./.github/workflows/build.yml
+    with:
+      tag: ${{ inputs.tag }}
+
+  release:
+    name: GitHub release
+    needs: [clang, msvc-gcc-macos]
+    if: inputs.tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        path: artifacts
+
+    - name: zip the builds
+      run: |
+        set -e
+        mkdir release
+        for d in artifacts/*/; do
+          a=$(basename "$d")
+          (cd "$d" && zip -qr9 "$GITHUB_WORKSPACE/release/AviSynthPlus-${a#avisynth-}.zip" .)
+        done
+        ls -l release
+        n=$(ls release | wc -l)
+        echo "$n zips"
+        test "$n" -eq 13 || { echo "::error::expected 13 zips (6 from clang.yml, 7 from build.yml), got $n"; exit 1; }
+
+    - name: create or update the release
+      run: |
+        if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          echo "release $RELEASE_TAG exists: replacing its zips"
+        else
+          pre=""; [ "${{ inputs.prerelease }}" = "true" ] && pre="--prerelease"
+          # --target: GitHub creates the tag on the built commit
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "AviSynth+ $RELEASE_TAG" --generate-notes $pre
+        fi
+        gh release upload "$RELEASE_TAG" release/*.zip --repo "$GITHUB_REPOSITORY" --clobber

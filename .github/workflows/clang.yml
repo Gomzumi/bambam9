@@ -1,0 +1,317 @@
+name: Build AviSynth+ (Clang)
+
+# Clang builds of AviSynth+ with all plugins:
+#   Windows : clang-cl through Visual Studio (toolset ClangCL), x64 and Win32
+#             plugins: DirectShowSource, ImageSeq, TimeStretch, VDubFilter, Shibatch, ConvertStacked
+#   Windows : llvm-mingw (clang, MinGW ABI, UCRT), x64 and ARM64 (cross)
+#             plugins: ImageSeq, TimeStretch, Shibatch, ConvertStacked (+ VDubFilter on x64)
+#   Linux   : clang + lld + libc++, x64 and arm64
+#             plugins: ImageSeq, TimeStretch, Shibatch, ConvertStacked
+# (macOS is already built with Apple clang in build.yml.)
+#
+# Plugin dependencies, built the way make_release.ps1 does it, and cached between runs:
+#   SoundTouch (TimeStretch)     : from source, static (the helpers\makesoundtouch.bat recipe)
+#   DevIL chain (ImageSeq)       : helpers\makedevil.ps1, static (Linux: the distribution's libdevil)
+#   strmbase (DirectShowSource)  : the DirectShow base classes from microsoft/Windows-classic-samples
+# ClangCL links MSVC v145 built SoundTouch/DevIL/strmbase, as the ClangCL release build does.
+#
+# Started by release.yml (Actions > "Build and release AviSynth+" > Run workflow) together with build.yml.
+# With a release tag, all jobs build with it (it goes into the version info, git describe); release.yml then
+# publishes the zips. Without a tag: build only (artifacts).
+
+on:
+  # called by release.yml ("Build and release AviSynth+" > Run workflow), which runs build.yml and clang.yml
+  # at the same time and makes the release; no build on push
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release tag; empty: build only'
+        required: false
+        type: string
+        default: ''
+
+env:
+  DEPS: C:/avsplus_build_deps        # Windows dependency prefixes (the paths makedevil.ps1 uses)
+  SOUNDTOUCH_URL: https://codeberg.org/soundtouch/soundtouch
+  SOUNDTOUCH_REF: master             # as makesoundtouch.bat; set a tag here to pin it
+  BASECLASSES_COMMIT: 434f6002bdf9cf9829406c3ff2b33387982d6168   # microsoft/Windows-classic-samples
+  DEPS_CACHE_VERSION: 2              # bump to force a rebuild of the cached dependencies
+  MSYS_NO_PATHCONV: 1                # Git Bash: pass /DFOO, C:/... etc. to native programs unchanged
+  # the release tag passed by release.yml; empty: build only
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  build:
+    name: ${{ matrix.config.name }}
+    runs-on: ${{ matrix.config.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+        - {name: "Windows ClangCL x64",   os: windows-latest, kind: clangcl, arch: x64,   devil: msvc-x64, strm: x64,
+           plugins: "DirectShowSource ImageSeq TimeStretch VDubFilter Shibatch ConvertStacked", artifact: avisynth-clangcl-x64}
+        - {name: "Windows ClangCL Win32", os: windows-latest, kind: clangcl, arch: Win32, devil: msvc-x86, strm: x86,
+           plugins: "DirectShowSource ImageSeq TimeStretch VDubFilter Shibatch ConvertStacked", artifact: avisynth-clangcl-win32}
+        - {name: "Windows llvm-mingw x64", os: windows-latest, kind: mingw, arch: x64, devil: mingw-x64,
+           toolchain: llvm-mingw-x86_64.cmake, cmake-extra: "-DENABLE_INTEL_SIMD=ON -DBUILD_VDUBFILTER=ON",
+           plugins: "ImageSeq TimeStretch VDubFilter Shibatch ConvertStacked", artifact: avisynth-llvm-mingw-x64}
+        - {name: "Windows llvm-mingw ARM64 (cross)", os: windows-latest, kind: mingw, arch: arm64, devil: mingw-arm64,
+           toolchain: llvm-mingw-aarch64.cmake, cmake-extra: "-DENABLE_INTEL_SIMD=OFF -DBUILD_VDUBFILTER=OFF",
+           plugins: "ImageSeq TimeStretch Shibatch ConvertStacked", artifact: avisynth-llvm-mingw-arm64}
+        - {name: "Ubuntu 24.04 clang x64",   os: ubuntu-24.04,     kind: linux,
+           plugins: "imageseq timestretch shibatch convertstacked", artifact: avisynth-linux-clang-x64}
+        - {name: "Ubuntu 24.04 clang arm64", os: ubuntu-24.04-arm, kind: linux,
+           plugins: "imageseq timestretch shibatch convertstacked", artifact: avisynth-linux-clang-arm64}
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        submodules: true
+        fetch-depth: 0   # Version.cmake counts commits and reads the newest tag
+
+    # The release tag (if any) is put on HEAD here, so the build's version info carries it. Otherwise
+    # avs_core/Version.cmake still needs some tag (git describe --tags): when the repo has none, a local,
+    # never pushed ci-<run> tag is made.
+    - name: version tag
+      run: |
+        if [ -n "$RELEASE_TAG" ]; then
+          git check-ref-format "refs/tags/$RELEASE_TAG" || { echo "::error::'$RELEASE_TAG' is not a valid tag name"; exit 1; }
+          if git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
+            if [ "$(git rev-list -n 1 "$RELEASE_TAG")" != "$(git rev-parse HEAD)" ]; then
+              echo "::error::tag $RELEASE_TAG already exists on another commit; choose a new tag name"; exit 1
+            fi
+          else
+            git tag "$RELEASE_TAG" HEAD
+          fi
+        elif ! git describe --tags --abbrev=0 >/dev/null 2>&1; then
+          git tag "ci-${GITHUB_RUN_NUMBER}" HEAD
+        fi
+        echo "newest tag: $(git describe --tags --abbrev=0)"
+
+    # ==================================================================================== Linux
+    - name: dependencies (Linux)
+      if: matrix.config.kind == 'linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y clang lld libc++-dev libc++abi-dev ninja-build pkg-config libdevil-dev
+        clang++ --version
+
+    - name: SoundTouch (Linux, static, clang + libc++)
+      if: matrix.config.kind == 'linux'
+      run: |
+        git clone --depth 1 --branch "$SOUNDTOUCH_REF" "$SOUNDTOUCH_URL" "$RUNNER_TEMP/soundtouch"
+        cmake -S "$RUNNER_TEMP/soundtouch" -B "$RUNNER_TEMP/soundtouch-build" -G Ninja \
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS="-stdlib=libc++" \
+          -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+          -DBUILD_SHARED_LIBS=OFF -DSOUNDSTRETCH=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+          -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/st" -DCMAKE_INSTALL_LIBDIR=lib
+        cmake --build "$RUNNER_TEMP/soundtouch-build" --target install
+
+    - name: configure (Linux)
+      if: matrix.config.kind == 'linux'
+      run: |
+        # default install prefix (/usr/local): it is compiled in as the system plugin folder;
+        # the install step below uses DESTDIR
+        cmake -S . -B avisynth-build -G Ninja \
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_CXX_FLAGS="-stdlib=libc++" \
+          -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
+          -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=lld" \
+          -DCMAKE_MODULE_LINKER_FLAGS="-fuse-ld=lld" \
+          -DENABLE_PLUGINS=ON -DBUILD_IMAGESEQ=ON -DBUILD_TIMESTRETCH=ON \
+          -DSOUNDTOUCH_LINK_LIBRARIES="$RUNNER_TEMP/st/lib/libSoundTouch.a" \
+          -DSOUNDTOUCH_INCLUDE_DIRS="$RUNNER_TEMP/st/include/soundtouch"
+
+    # ==================================================================================== Windows (both kinds)
+    - name: Windows paths and Visual Studio generator
+      if: runner.os == 'Windows'
+      run: |
+        # C:/... style paths for the native tools (path conversion is off, see MSYS_NO_PATHCONV)
+        echo "SRCW=$(cygpath -m "$PWD")" >> "$GITHUB_ENV"
+        echo "TMPW=$(cygpath -m "$RUNNER_TEMP")" >> "$GITHUB_ENV"
+        v=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationVersion)
+        case "${v%%.*}" in
+          17) gen="Visual Studio 17 2022" ;;
+          18) gen="Visual Studio 18 2026" ;;
+          *)  echo "::error::unknown Visual Studio version $v"; exit 1 ;;
+        esac
+        echo "Visual Studio $v -> $gen"
+        echo "VS_GEN=$gen" >> "$GITHUB_ENV"
+
+    - name: download llvm-mingw (latest UCRT release)
+      if: matrix.config.kind == 'mingw'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tag=$(gh release view --repo mstorsjo/llvm-mingw --json tagName --jq .tagName)
+        gh release download "$tag" --repo mstorsjo/llvm-mingw --pattern "llvm-mingw-$tag-ucrt-x86_64.zip" --dir "$TMPW"
+        unzip -q "$TMPW/llvm-mingw-$tag-ucrt-x86_64.zip" -d "$TMPW"
+        root="$TMPW/llvm-mingw-$tag-ucrt-x86_64"
+        "$root/bin/clang++.exe" --version
+        echo "LLVM_MINGW_TAG=$tag" >> "$GITHUB_ENV"
+        echo "LLVM_MINGW_ROOT=$root" >> "$GITHUB_ENV"
+        echo "$root/bin" >> "$GITHUB_PATH"
+        command -v ninja || pip install ninja
+
+    - name: cache plugin dependencies (Windows)
+      if: runner.os == 'Windows'
+      id: deps-cache
+      uses: actions/cache@v6
+      with:
+        path: |
+          C:/avsplus_build_deps/devil-${{ matrix.config.devil }}*
+          C:/avsplus_build_deps/st-${{ matrix.config.kind }}-${{ matrix.config.arch }}
+          C:/avsplus_build_deps/strmbase
+        key: deps-${{ matrix.config.kind }}-${{ matrix.config.arch }}-${{ env.VS_GEN }}-${{ env.LLVM_MINGW_TAG }}-${{ hashFiles('avisynth-build-win/helpers/makedevil.ps1', 'avisynth-build-win/toolchains/llvm-mingw-*.cmake') }}-v${{ env.DEPS_CACHE_VERSION }}
+
+    - name: NASM (libjpeg-turbo SIMD)
+      if: runner.os == 'Windows' && steps.deps-cache.outputs.cache-hit != 'true'
+      run: |
+        # without nasm, libjpeg-turbo is built without its SIMD code, so a failure here is not fatal
+        if choco install nasm -y --no-progress; then echo "C:/Program Files/NASM" >> "$GITHUB_PATH"; fi
+
+    - name: SoundTouch (ClangCL, MSVC v145, static)
+      if: matrix.config.kind == 'clangcl' && steps.deps-cache.outputs.cache-hit != 'true'
+      run: |
+        git clone --depth 1 --branch "$SOUNDTOUCH_REF" "$SOUNDTOUCH_URL" "$TMPW/soundtouch"
+        cmake -S "$TMPW/soundtouch" -B "$TMPW/soundtouch-build" \
+          -G "$VS_GEN" -A ${{ matrix.config.arch }} -T v145 \
+          -DBUILD_SHARED_LIBS=OFF -DSOUNDSTRETCH=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+          -DCMAKE_INSTALL_PREFIX="$DEPS/st-clangcl-${{ matrix.config.arch }}"
+        cmake --build "$TMPW/soundtouch-build" --config Release --target install
+
+    - name: SoundTouch (llvm-mingw, static)
+      if: matrix.config.kind == 'mingw' && steps.deps-cache.outputs.cache-hit != 'true'
+      run: |
+        git clone --depth 1 --branch "$SOUNDTOUCH_REF" "$SOUNDTOUCH_URL" "$TMPW/soundtouch"
+        cmake -S "$TMPW/soundtouch" -B "$TMPW/soundtouch-build" -G Ninja \
+          -DCMAKE_TOOLCHAIN_FILE="$SRCW/avisynth-build-win/toolchains/${{ matrix.config.toolchain }}" \
+          -DAVS_LLVM_MINGW_ROOT="$LLVM_MINGW_ROOT" \
+          -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DSOUNDSTRETCH=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+          -DCMAKE_INSTALL_PREFIX="$DEPS/st-mingw-${{ matrix.config.arch }}"
+        cmake --build "$TMPW/soundtouch-build" --target install
+
+    - name: DevIL chain (makedevil.ps1)
+      if: runner.os == 'Windows' && steps.deps-cache.outputs.cache-hit != 'true'
+      run: |
+        args=(-NoProfile -ExecutionPolicy Bypass -File "$SRCW/avisynth-build-win/helpers/makedevil.ps1"
+              -Target ${{ matrix.config.devil }})
+        if [ "${{ matrix.config.kind }}" = clangcl ]; then
+          args+=(-Toolset v145 -Generator "$VS_GEN")
+        else
+          args+=(-LlvmMingwRoot "$LLVM_MINGW_ROOT")
+        fi
+        powershell.exe "${args[@]}"
+
+    - name: strmbase (DirectShow base classes, MSVC v145)
+      if: matrix.config.kind == 'clangcl' && steps.deps-cache.outputs.cache-hit != 'true'
+      run: |
+        src="$TMPW/wcs"
+        git init -q "$src"
+        git -C "$src" remote add origin https://github.com/microsoft/Windows-classic-samples
+        git -C "$src" config core.sparseCheckout true
+        echo "Samples/Win7Samples/multimedia/directshow/baseclasses/" > "$src/.git/info/sparse-checkout"
+        git -C "$src" fetch -q --depth 1 --filter=blob:none origin "$BASECLASSES_COMMIT"
+        git -C "$src" checkout -q FETCH_HEAD
+        bc="$src/Samples/Win7Samples/multimedia/directshow/baseclasses"
+        # the Release_MBCS configuration of baseclasses.vcproj: every .cpp, MBCS, /MD, WIN32;NDEBUG;_LIB
+        cat > "$bc/CMakeLists.txt" <<'EOF'
+        cmake_minimum_required(VERSION 3.15)
+        project(strmbase CXX)
+        file(GLOB SRC "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+        add_library(strmbase STATIC ${SRC})
+        target_include_directories(strmbase PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+        target_compile_definitions(strmbase PRIVATE WIN32 NDEBUG _LIB _MBCS)
+        set_property(TARGET strmbase PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+        EOF
+        cmake -S "$bc" -B "$TMPW/strmbase-build" -G "$VS_GEN" -A ${{ matrix.config.arch }} -T v145
+        cmake --build "$TMPW/strmbase-build" --config Release
+        out="$DEPS/strmbase"
+        mkdir -p "$out/${{ matrix.config.strm }}" "$out/include"
+        cp "$TMPW/strmbase-build/Release/strmbase.lib" "$out/${{ matrix.config.strm }}/"
+        cp "$bc"/*.h "$out/include/"
+
+    - name: configure (ClangCL)
+      if: matrix.config.kind == 'clangcl'
+      run: |
+        dp="$DEPS/devil-${{ matrix.config.devil }}-v145"
+        st="$DEPS/st-clangcl-${{ matrix.config.arch }}"
+        il=""; for l in DevIL jpeg-static libpng16_static tiff squish jasper zlibstatic lzma jbig deflatestatic Lerc zstd_static; do
+          il="$il${il:+;}$dp/lib/$l.lib"; done
+        # strmiids.lib: the DirectShow IIDs strmbase uses (baseclasses.vcproj merges it into strmbase.lib);
+        # :STRING keeps CMake from turning "strmiids.lib" into a path in the build folder
+        # CMAKE_CXX_FLAGS as make_release.ps1, plus IL_STATIC_LIB (static DevIL); /EHsc left out, the targets use /EHa
+        cmake -S . -B avisynth-build -G "$VS_GEN" -A ${{ matrix.config.arch }} -T ClangCL \
+          -DCMAKE_INSTALL_PREFIX="$SRCW/dist" \
+          -DENABLE_PLUGINS=ON -DENABLE_INTEL_SIMD=ON -DWINXP_SUPPORT=OFF \
+          -DBUILD_DIRECTSHOWSOURCE=ON -DBUILD_VDUBFILTER=ON -DBUILD_IMAGESEQ=ON -DBUILD_TIMESTRETCH=ON \
+          -DDSHOWSRC_BASECLASSES_PATH="$DEPS/strmbase/include" \
+          -DDSHOWSRC_BASECLASSES_LIB:STRING="$DEPS/strmbase/${{ matrix.config.strm }}/strmbase.lib;strmiids.lib" \
+          -DSOUNDTOUCH_LINK_LIBRARIES="$st/lib/SoundTouch.lib" -DSOUNDTOUCH_INCLUDE_DIRS="$st/include/soundtouch" \
+          -DIL_LIBRARIES="$il" -DILU_LIBRARIES="$dp/lib/ILU.lib" -DIL_INCLUDE_DIR="$dp/include/IL" \
+          -DCMAKE_CXX_FLAGS="/DWIN32 /D_WINDOWS /W3 /GR -DIL_STATIC_LIB"
+
+    - name: configure (llvm-mingw)
+      if: matrix.config.kind == 'mingw'
+      run: |
+        dp="$DEPS/devil-${{ matrix.config.devil }}"
+        st="$DEPS/st-mingw-${{ matrix.config.arch }}"
+        il=""; for l in libIL libjpeg libpng16 libtiff libsquish libjasper libz liblzma libjbig libdeflate libLerc libzstd; do
+          il="$il${il:+;}$dp/lib/$l.a"; done
+        cmake -S . -B avisynth-build -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_TOOLCHAIN_FILE="$SRCW/avisynth-build-win/toolchains/${{ matrix.config.toolchain }}" \
+          -DAVS_LLVM_MINGW_ROOT="$LLVM_MINGW_ROOT" \
+          -DCMAKE_INSTALL_PREFIX="$SRCW/dist" \
+          -DENABLE_PLUGINS=ON -DBUILD_DIRECTSHOWSOURCE=OFF -DBUILD_IMAGESEQ=ON -DBUILD_TIMESTRETCH=ON \
+          ${{ matrix.config.cmake-extra }} \
+          -DSOUNDTOUCH_LINK_LIBRARIES="$st/lib/libSoundTouch.a" -DSOUNDTOUCH_INCLUDE_DIRS="$st/include/soundtouch" \
+          -DIL_LIBRARIES="$il" -DILU_LIBRARIES="$dp/lib/libILU.a" -DIL_INCLUDE_DIR="$dp/include/IL" \
+          -DCMAKE_CXX_FLAGS=-DIL_STATIC_LIB
+
+    # ==================================================================================== all
+    - name: build
+      run: |
+        cmake --build avisynth-build --config Release -j 4
+
+    - name: install
+      run: |
+        # Windows: the prefix (dist) was set at configure time, the plugin folder follows from it
+        if [ "$RUNNER_OS" = Windows ]; then
+          cmake --install avisynth-build --config Release
+        else
+          DESTDIR="$PWD/dist" cmake --install avisynth-build
+        fi
+        find dist -type f \( -name '*.dll' -o -name '*.so*' \) | sort
+
+    - name: check plugins
+      run: |
+        missing=0
+        for p in ${{ matrix.config.plugins }}; do
+          f=$(find dist -type f \( -iname "$p.dll" -o -name "lib$p.so" \) | head -1)
+          if [ -n "$f" ]; then echo "ok  $p: $f"; else echo "::error::plugin $p was not built"; missing=1; fi
+        done
+        exit $missing
+
+    - name: check DLL imports (llvm-mingw)
+      if: matrix.config.kind == 'mingw'
+      run: |
+        # static C++ runtime and static DevIL/SoundTouch: no libc++.dll, libunwind.dll or other non-system DLL
+        for f in $(find dist -name '*.dll'); do
+          imports=$(llvm-readobj --coff-imports "$f" | sed -n 's/^ *Name: //p' | sort -u)
+          echo "== ${f##*/}: $(echo $imports)"
+          if echo "$imports" | grep -qiE 'libc\+\+|libunwind|libwinpthread|devil|soundtouch'; then
+            echo "::error::${f##*/} imports a DLL that is not part of Windows"; exit 1
+          fi
+        done
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ${{ matrix.config.artifact }}
+        path: dist
+        if-no-files-found: error
