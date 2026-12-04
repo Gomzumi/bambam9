@@ -5,7 +5,7 @@
     {
       "name": "win-base",
       "hidden": true,
-      "description": "Common settings. Dependency paths follow avisynth-build-win/build_release.bat; override them in a CMakeUserPresets.json.",
+      "description": "Common settings. Dependency paths follow avisynth-build-win/build_release.bat (static DevIL chain: helpers/makedevil.ps1, SoundTouch: helpers/makesoundtouch.bat); override them in a CMakeUserPresets.json.",
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "installDir": "${sourceDir}/out/install/${presetName}",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
@@ -20,9 +20,10 @@
       "hidden": true,
       "cacheVariables": {
         "BUILD_IMAGESEQ": "ON",
-        "IL_LIBRARIES": "C:/avsplus_build_deps/DevIL Windows SDK/lib/x64/Release/DevIL.lib",
-        "ILU_LIBRARIES": "C:/avsplus_build_deps/DevIL Windows SDK/lib/x64/Release/ILU.lib",
-        "IL_INCLUDE_DIR": "C:/avsplus_build_deps/DevIL Windows SDK/include/IL"
+        "IL_LIBRARIES": "C:/avsplus_build_deps/devil-msvc-x64-v145/lib/DevIL.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/jpeg-static.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/libpng16_static.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/tiff.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/squish.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/jasper.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/zlibstatic.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/lzma.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/jbig.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/deflatestatic.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/Lerc.lib;C:/avsplus_build_deps/devil-msvc-x64-v145/lib/zstd_static.lib",
+        "ILU_LIBRARIES": "C:/avsplus_build_deps/devil-msvc-x64-v145/lib/ILU.lib",
+        "IL_INCLUDE_DIR": "C:/avsplus_build_deps/devil-msvc-x64-v145/include/IL",
+        "CMAKE_CXX_FLAGS": "/DWIN32 /D_WINDOWS /W3 /GR /EHsc -DIL_STATIC_LIB"
       }
     },
     {
@@ -30,27 +31,28 @@
       "hidden": true,
       "cacheVariables": {
         "BUILD_IMAGESEQ": "ON",
-        "IL_LIBRARIES": "C:/avsplus_build_deps/DevIL Windows SDK/lib/x86/Release/DevIL.lib",
-        "ILU_LIBRARIES": "C:/avsplus_build_deps/DevIL Windows SDK/lib/x86/Release/ILU.lib",
-        "IL_INCLUDE_DIR": "C:/avsplus_build_deps/DevIL Windows SDK/include/IL"
+        "IL_LIBRARIES": "C:/avsplus_build_deps/devil-msvc-x86-v145/lib/DevIL.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/jpeg-static.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/libpng16_static.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/tiff.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/squish.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/jasper.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/zlibstatic.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/lzma.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/jbig.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/deflatestatic.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/Lerc.lib;C:/avsplus_build_deps/devil-msvc-x86-v145/lib/zstd_static.lib",
+        "ILU_LIBRARIES": "C:/avsplus_build_deps/devil-msvc-x86-v145/lib/ILU.lib",
+        "IL_INCLUDE_DIR": "C:/avsplus_build_deps/devil-msvc-x86-v145/include/IL",
+        "CMAKE_CXX_FLAGS": "/DWIN32 /D_WINDOWS /W3 /GR /EHsc -DIL_STATIC_LIB"
       }
     },
     {
-      "name": "deps-st-v143-x64",
+      "name": "deps-st-v145-x64",
       "hidden": true,
       "cacheVariables": {
         "BUILD_TIMESTRETCH": "ON",
-        "SOUNDTOUCH_LINK_LIBRARIES": "C:/avsplus_build_deps/v143-x86-64/lib/SoundTouch.lib",
-        "SOUNDTOUCH_INCLUDE_DIRS": "C:/avsplus_build_deps/v143-x86-64/include/soundtouch"
+        "SOUNDTOUCH_LINK_LIBRARIES": "C:/avsplus_build_deps/v145-x86-64/lib/SoundTouch.lib",
+        "SOUNDTOUCH_INCLUDE_DIRS": "C:/avsplus_build_deps/v145-x86-64/include/soundtouch"
       }
     },
     {
-      "name": "deps-st-v143-win32",
+      "name": "deps-st-v145-win32",
       "hidden": true,
       "cacheVariables": {
         "BUILD_TIMESTRETCH": "ON",
-        "SOUNDTOUCH_LINK_LIBRARIES": "C:/avsplus_build_deps/v143-x86-32/lib/SoundTouch.lib",
-        "SOUNDTOUCH_INCLUDE_DIRS": "C:/avsplus_build_deps/v143-x86-32/include/soundtouch"
+        "SOUNDTOUCH_LINK_LIBRARIES": "C:/avsplus_build_deps/v145-x86-32/lib/SoundTouch.lib",
+        "SOUNDTOUCH_INCLUDE_DIRS": "C:/avsplus_build_deps/v145-x86-32/include/soundtouch"
       }
     },
 
@@ -73,39 +75,39 @@
     {
       "name": "vs-v145-x64",
       "displayName": "VS 2026 v145 x64",
-      "inherits": [ "vs2026-base", "deps-devil-x64", "deps-st-v143-x64" ],
+      "inherits": [ "vs2026-base", "deps-devil-x64", "deps-st-v145-x64" ],
       "architecture": "x64", "toolset": "v145"
     },
     {
       "name": "vs-v145-win32",
       "displayName": "VS 2026 v145 Win32",
-      "inherits": [ "vs2026-base", "deps-devil-win32", "deps-st-v143-win32" ],
+      "inherits": [ "vs2026-base", "deps-devil-win32", "deps-st-v145-win32" ],
       "architecture": "Win32", "toolset": "v145"
     },
     {
       "name": "vs-clangcl-x64",
       "displayName": "VS 2026 ClangCL x64",
-      "inherits": [ "vs2026-base", "deps-devil-x64", "deps-st-v143-x64" ],
+      "inherits": [ "vs2026-base", "deps-devil-x64", "deps-st-v145-x64" ],
       "architecture": "x64", "toolset": "ClangCL"
     },
     {
       "name": "vs-clangcl-win32",
       "displayName": "VS 2026 ClangCL Win32",
-      "inherits": [ "vs2026-base", "deps-devil-win32", "deps-st-v143-win32" ],
+      "inherits": [ "vs2026-base", "deps-devil-win32", "deps-st-v145-win32" ],
       "architecture": "Win32", "toolset": "ClangCL"
     },
     {
       "name": "vs-intel-x64",
       "displayName": "VS 2026 Intel C++ 2025 (icx) x64 - needs the oneAPI environment",
       "description": "Start CMake GUI / the prompt after oneAPI setvars-vcvarsall.bat, otherwise CMake does not find the linker (CMAKE_LINKER-NOTFOUND).",
-      "inherits": [ "vs2026-base", "deps-devil-x64", "deps-st-v143-x64" ],
+      "inherits": [ "vs2026-base", "deps-devil-x64", "deps-st-v145-x64" ],
       "architecture": "x64", "toolset": "Intel C++ Compiler 2025"
     },
 
     {
       "name": "x64-msvc",
       "hidden": true,
-      "inherits": [ "win-base", "deps-devil-x64", "deps-st-v143-x64" ],
+      "inherits": [ "win-base", "deps-devil-x64", "deps-st-v145-x64" ],
       "description": "Ninja + cl.exe of the Visual Studio that opened the folder (VS Open Folder), or of a x64 Native Tools prompt.",
       "generator": "Ninja",
       "architecture": { "value": "x64", "strategy": "external" },
@@ -139,9 +141,13 @@
       "generator": "Ninja",
       "toolchainFile": "${sourceDir}/avisynth-build-win/toolchains/llvm-mingw-aarch64.cmake",
       "cacheVariables": {
-        "AVS_LLVM_MINGW_ROOT": "C:/avsplus_build_deps/llvm-mingw-20261020-ucrt-x86_64",
+        "AVS_LLVM_MINGW_ROOT": "C:/avsplus_build_deps/llvm-mingw-20261202-ucrt-x86_64",
         "ENABLE_INTEL_SIMD": "OFF",
-        "BUILD_IMAGESEQ": "OFF",
+        "BUILD_IMAGESEQ": "ON",
+        "IL_LIBRARIES": "C:/avsplus_build_deps/devil-mingw-arm64/lib/libIL.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/libjpeg.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/libpng16.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/libtiff.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/libsquish.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/libjasper.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/libz.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/liblzma.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/libjbig.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/libdeflate.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/libLerc.a;C:/avsplus_build_deps/devil-mingw-arm64/lib/libzstd.a",
+        "ILU_LIBRARIES": "C:/avsplus_build_deps/devil-mingw-arm64/lib/libILU.a",
+        "IL_INCLUDE_DIR": "C:/avsplus_build_deps/devil-mingw-arm64/include/IL",
+        "CMAKE_CXX_FLAGS": "-DIL_STATIC_LIB",
         "BUILD_VDUBFILTER": "OFF",
         "BUILD_TIMESTRETCH": "ON",
         "SOUNDTOUCH_LINK_LIBRARIES": "C:/avsplus_build_deps/mingw-arm64/lib/libSoundTouch.a",
@@ -158,7 +164,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_C_FLAGS": "-gcodeview",
-        "CMAKE_CXX_FLAGS": "-gcodeview",
+        "CMAKE_CXX_FLAGS": "-gcodeview -DIL_STATIC_LIB",
         "CMAKE_SHARED_LINKER_FLAGS_DEBUG": "-Wl,--pdb=",
         "CMAKE_EXE_LINKER_FLAGS_DEBUG": "-Wl,--pdb="
       }

@@ -21,13 +21,13 @@
 #  Usage:
 #    cmake -S . -B build -G Ninja ^
 #          -DCMAKE_TOOLCHAIN_FILE=.../llvm-mingw-aarch64.cmake ^
-#          -DAVS_LLVM_MINGW_ROOT=C:/avsplus_build_deps/llvm-mingw-20261020-ucrt-x86_64
+#          -DAVS_LLVM_MINGW_ROOT=C:/avsplus_build_deps/llvm-mingw-20261202-ucrt-x86_64
 # ---------------------------------------------------------------------------
 
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR aarch64)
 
-set(AVS_LLVM_MINGW_ROOT "C:/avsplus_build_deps/llvm-mingw-20261020-ucrt-x86_64" CACHE PATH
+set(AVS_LLVM_MINGW_ROOT "C:/avsplus_build_deps/llvm-mingw-20261202-ucrt-x86_64" CACHE PATH
     "Root directory of the llvm-mingw installation")
 
 # The toolchain file is re-read in the try_compile projects, where the

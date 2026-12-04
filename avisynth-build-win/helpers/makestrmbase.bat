@@ -1,23 +1,22 @@
 @echo off
 rem ===========================================================================
 rem  makestrmbase.bat - builds the DirectShow base classes (strmbase.lib), needed by the
-rem  DirectShowSource plugin, from the Windows SDK 7.1 samples, with the v143 toolset.
+rem  DirectShowSource plugin, from the Windows SDK 7.1 samples, with the v145 toolset.
 rem
-rem  One v143 build serves all MSVC builds (v145, ClangCL): a static library from an
-rem  older MSVC toolset links into a newer one.
+rem  One v145 build serves all MSVC builds (v145, ClangCL).
 rem
 rem  Source : %BASECLASSES_SRC% (Windows SDK 7.1 samples, read only; copied to a work folder)
 rem  Work   : %WORK%
 rem  Output : %OUT%\x86\strmbase.lib, %OUT%\x64\strmbase.lib  (+ the headers in %OUT%\include)
 rem
-rem  Needs Visual Studio (2026 or 2022) with the v143 C++ build tools.
+rem  Needs Visual Studio 2026 (the v145 C++ build tools).
 rem  Usage  : makestrmbase.bat
 rem ===========================================================================
 setlocal EnableExtensions
 
 set "BASECLASSES_SRC=C:\Program Files\Microsoft SDKs\Windows\v7.1\Samples\multimedia\directshow\baseclasses"
 set "WORK=C:\avsplus-build-deps\baseclasses"
-set "OUT=C:\avsplus_build_deps\strmbase"
+set "OUT=C:\avsplus_build_deps\strmbase-v145"
 
 if not exist "%BASECLASSES_SRC%\BaseClasses.vcxproj" (
   echo ERROR: base classes sources not found: %BASECLASSES_SRC%
@@ -43,9 +42,9 @@ copy /y "%BASECLASSES_SRC%\BaseClasses.vcxproj" "%WORK%\" > nul
 copy /y "%BASECLASSES_SRC%\BaseClasses.vcxproj.filters" "%WORK%\" > nul
 
 for %%P in (Win32 x64) do (
-  echo === strmbase Release_MBCS %%P, v143 ===
+  echo === strmbase Release_MBCS %%P, v145 ===
   "%MSBUILD%" "%WORK%\BaseClasses.vcxproj" /nologo /v:minimal /m ^
-    /p:Configuration=Release_MBCS /p:Platform=%%P /p:PlatformToolset=v143 /p:TargetName=strmbase ^
+    /p:Configuration=Release_MBCS /p:Platform=%%P /p:PlatformToolset=v145 /p:TargetName=strmbase ^
     /p:OutDir="%WORK%\out\%%P\\" /p:IntDir="%WORK%\obj\%%P\\"
   if errorlevel 1 (
     echo ERROR: strmbase build failed for %%P

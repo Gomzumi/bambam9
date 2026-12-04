@@ -167,7 +167,7 @@ clang driver looks for ``ld64.lld`` in the folder given with ``-B``. Make a fold
 the three DLLs ``ld.lld.exe`` needs, as hard links to the files of llvm-mingw (no copies, the llvm-mingw
 folder is not changed). In PowerShell::
 
-    $B = 'C:\avsplus_build_deps\llvm-mingw-20261020-ucrt-x86_64\bin'
+    $B = 'C:\avsplus_build_deps\llvm-mingw-20261202-ucrt-x86_64\bin'
     $D = 'C:\avsplus_build_deps\macos-ld'
     New-Item -ItemType Directory $D
     New-Item -ItemType HardLink -Path "$D\ld64.lld.exe" -Target "$B\ld.lld.exe"

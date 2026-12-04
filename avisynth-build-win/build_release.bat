@@ -214,7 +214,7 @@ rem      -static-libstdc++ -lwinpthread): for GNU GCC, not for llvm-mingw.
 rem  Check after a build:  aarch64-w64-mingw32-objdump -p AviSynth.dll
 rem  must not list libc++.dll or libunwind.dll (plugins too).
 rem  -------------------------------------------------------------------------
-if not defined LLVM_MINGW_ROOT set "LLVM_MINGW_ROOT=C:\avsplus_build_deps\llvm-mingw-20261020-ucrt-x86_64"
+if not defined LLVM_MINGW_ROOT set "LLVM_MINGW_ROOT=C:\avsplus_build_deps\llvm-mingw-20261202-ucrt-x86_64"
 set LLVM_MINGW_CLANG=%LLVM_MINGW_ROOT%\bin\aarch64-w64-mingw32-clang++.exe
 set LLVM_MINGW_VER=
 if exist "%LLVM_MINGW_CLANG%" (
@@ -274,18 +274,33 @@ rem  MinGW/msys2 .a files CANNOT be used here -- wrong ABI.
 rem  msys2's pkg-config.exe on PATH is OK and used by cmake for detection,
 rem  but the actual libs must come from the locations below.
 rem
-rem  DevIL SDK  (DLL-based, pre-built x86/x64):
-rem    Download: http://downloads.sourceforge.net/openil/DevIL-Windows-SDK-1.8.0.zip
-rem    Extract to: %DEVIL_SDK%  (note: folder name has spaces)
-rem    DevIL.dll must be distributed alongside ImageSeq.dll in plugins\
+rem  DevIL chain  (static, built from current sources by helpers\makedevil.ps1,
+rem  the same as make_release.ps1 uses; linked into ImageSeq.dll, so there is
+rem  no DevIL.dll to ship):
+rem    makedevil.ps1 -Target msvc-x64     ->  %DEVIL_X64%
+rem    makedevil.ps1 -Target msvc-x86     ->  %DEVIL_X86%
+rem    makedevil.ps1 -Target mingw-arm64  ->  %DEVIL_ARM64%   (optional: ARM64 ImageSeq)
 rem
 rem  SoundTouch (static, built from source with cmake --target install):
 rem    Source:  https://codeberg.org/soundtouch/soundtouch
 rem    See also: avisynth-build-win\helpers\makesoundtouch.bat
-rem    The v143 libraries are used by the ClangCL and v145 builds.
-set DEVIL_SDK=C:\avsplus_build_deps\DevIL Windows SDK
-set DEPS_V143_X86=C:\avsplus_build_deps\v143-x86-32
-set DEPS_V143_X64=C:\avsplus_build_deps\v143-x86-64
+rem    The v145 libraries are used by the ClangCL and v145 builds.
+set DEVIL_X64=C:/avsplus_build_deps/devil-msvc-x64-v145
+set DEVIL_X86=C:/avsplus_build_deps/devil-msvc-x86-v145
+set DEVIL_ARM64=C:/avsplus_build_deps/devil-mingw-arm64
+rem  the whole static chain, in link order (the lists of make_release.ps1)
+set "IL_LIBS_X64="
+set "IL_LIBS_X86="
+for %%L in (DevIL jpeg-static libpng16_static tiff squish jasper zlibstatic lzma jbig deflatestatic Lerc zstd_static) do (
+    if defined IL_LIBS_X64 (set "IL_LIBS_X64=!IL_LIBS_X64!;%DEVIL_X64%/lib/%%L.lib") else (set "IL_LIBS_X64=%DEVIL_X64%/lib/%%L.lib")
+    if defined IL_LIBS_X86 (set "IL_LIBS_X86=!IL_LIBS_X86!;%DEVIL_X86%/lib/%%L.lib") else (set "IL_LIBS_X86=%DEVIL_X86%/lib/%%L.lib")
+)
+set "IL_LIBS_ARM64="
+for %%L in (libIL libjpeg libpng16 libtiff libsquish libjasper libz liblzma libjbig libdeflate libLerc libzstd) do (
+    if defined IL_LIBS_ARM64 (set "IL_LIBS_ARM64=!IL_LIBS_ARM64!;%DEVIL_ARM64%/lib/%%L.a") else (set "IL_LIBS_ARM64=%DEVIL_ARM64%/lib/%%L.a")
+)
+set DEPS_V145_X86=C:\avsplus_build_deps\v145-x86-32
+set DEPS_V145_X64=C:\avsplus_build_deps\v145-x86-64
 rem  aarch64 (Windows on ARM64) SoundTouch, built with the MinGW toolchain
 set DEPS_ARM64=C:\avsplus_build_deps\mingw-arm64
 rem  macOS SoundTouch (helpers\makesoundtouch.bat): <prefix>-arm64, <prefix>-x86_64
@@ -402,31 +417,35 @@ if not exist "%ORIGIN%" (
     echo        Please populate it -- see %ORIGIN%\README.txt for details.
     exit /b 1
 )
-rem  DevIL is only needed by the ImageSeq plugin, which is not part of
-rem  the ARM64 variant.
+rem  The static DevIL chain is needed by the ImageSeq plugin (x86/x64; for
+rem  ARM64 it is optional, see the ARM64 build).
 if "%BUILD_CLANG%"=="1" goto :check_devil
 if "%BUILD_V145%"=="1" goto :check_devil
 goto :skip_devil_check
 :check_devil
-if not exist "%DEVIL_SDK%\lib\x64\Release\DevIL.lib" (
-    echo ERROR: DevIL SDK not found at: %DEVIL_SDK%
-    echo        Download DevIL-Windows-SDK-1.8.0.zip from SourceForge and extract to:
-    echo        C:\avsplus_build_deps\DevIL Windows SDK
+if not exist "%DEVIL_X64%/lib/DevIL.lib" (
+    echo ERROR: the static DevIL chain x64 was not found at: %DEVIL_X64%
+    echo        Run: powershell -File helpers\makedevil.ps1 -Target msvc-x64
+    exit /b 1
+)
+if not exist "%DEVIL_X86%/lib/DevIL.lib" (
+    echo ERROR: the static DevIL chain x86 was not found at: %DEVIL_X86%
+    echo        Run: powershell -File helpers\makedevil.ps1 -Target msvc-x86
     exit /b 1
 )
 :skip_devil_check
-rem  The ClangCL and v145 builds use the v143 SoundTouch libraries
-if "%BUILD_CLANG%"=="1" goto :check_soundtouch_v143
-if "%BUILD_V145%"=="1" goto :check_soundtouch_v143
+rem  The ClangCL and v145 builds use the v145 SoundTouch libraries
+if "%BUILD_CLANG%"=="1" goto :check_soundtouch_v145
+if "%BUILD_V145%"=="1" goto :check_soundtouch_v145
 goto :skip_soundtouch_check
-:check_soundtouch_v143
-if not exist "%DEPS_V143_X64%\lib\SoundTouch.lib" (
-    echo ERROR: SoundTouch v143 x64 not found at: %DEPS_V143_X64%\lib\SoundTouch.lib
+:check_soundtouch_v145
+if not exist "%DEPS_V145_X64%\lib\SoundTouch.lib" (
+    echo ERROR: SoundTouch v145 x64 not found at: %DEPS_V145_X64%\lib\SoundTouch.lib
     echo        Run helpers\makesoundtouch.bat to build SoundTouch.
     exit /b 1
 )
-if not exist "%DEPS_V143_X86%\lib\SoundTouch.lib" (
-    echo ERROR: SoundTouch v143 x86 not found at: %DEPS_V143_X86%\lib\SoundTouch.lib
+if not exist "%DEPS_V145_X86%\lib\SoundTouch.lib" (
+    echo ERROR: SoundTouch v145 x86 not found at: %DEPS_V145_X86%\lib\SoundTouch.lib
     echo        Run helpers\makesoundtouch.bat to build SoundTouch.
     exit /b 1
 )
@@ -513,12 +532,13 @@ cmake -S "%SOURCE_ROOT%" -B "%BLD_CLANG_X86%" ^
   -DENABLE_PLUGINS:bool=on ^
   -DENABLE_INTEL_SIMD:bool=ON ^
   -DBUILD_IMAGESEQ:bool=on ^
-  -DIL_LIBRARIES="%DEVIL_SDK%\lib\x86\Release\DevIL.lib" ^
-  -DILU_LIBRARIES="%DEVIL_SDK%\lib\x86\Release\ILU.lib" ^
-  -DIL_INCLUDE_DIR="%DEVIL_SDK%\include\IL" ^
+  "-DIL_LIBRARIES=%IL_LIBS_X86%" ^
+  -DILU_LIBRARIES="%DEVIL_X86%/lib/ILU.lib" ^
+  -DIL_INCLUDE_DIR="%DEVIL_X86%/include/IL" ^
+  "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /W3 /GR /EHsc -DIL_STATIC_LIB" ^
   -DBUILD_TIMESTRETCH:bool=on ^
-  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_V143_X86%\lib\SoundTouch.lib" ^
-  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_V143_X86%\include\soundtouch"
+  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_V145_X86%\lib\SoundTouch.lib" ^
+  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_V145_X86%\include\soundtouch"
 if errorlevel 1 ( echo ERROR: CMake configure failed for ClangCL Win32 & exit /b 1 )
 
 cmake --build "%BLD_CLANG_X86%" --config Release -- /maxcpucount:%BUILD_JOBS%
@@ -533,7 +553,6 @@ copy /y "%OUT%\plugins\Shibatch.dll"       "%DEST%\%DIR_CLANG_X86%\plugins\"  > 
 copy /y "%OUT%\plugins\VDubFilter.dll"     "%DEST%\%DIR_CLANG_X86%\plugins\"  > nul
 copy /y "%OUT%\plugins\ImageSeq.dll"       "%DEST%\%DIR_CLANG_X86%\plugins\"  > nul
 copy /y "%OUT%\plugins\TimeStretch.dll"    "%DEST%\%DIR_CLANG_X86%\plugins\"  > nul
-copy /y "%DEVIL_SDK%\lib\x86\Release\DevIL.dll"    "%DEST%\%DIR_CLANG_X86%\plugins\"  > nul
 copy /y "%ORIGIN%\x86\plugins\DirectShowSource.dll" "%DEST%\%DIR_CLANG_X86%\plugins\" > nul
 
 :skip_clang_x86
@@ -560,12 +579,13 @@ cmake -S "%SOURCE_ROOT%" -B "%BLD_CLANG_X64%" ^
   -DENABLE_PLUGINS:bool=on ^
   -DENABLE_INTEL_SIMD:bool=ON ^
   -DBUILD_IMAGESEQ:bool=on ^
-  -DIL_LIBRARIES="%DEVIL_SDK%\lib\x64\Release\DevIL.lib" ^
-  -DILU_LIBRARIES="%DEVIL_SDK%\lib\x64\Release\ILU.lib" ^
-  -DIL_INCLUDE_DIR="%DEVIL_SDK%\include\IL" ^
+  "-DIL_LIBRARIES=%IL_LIBS_X64%" ^
+  -DILU_LIBRARIES="%DEVIL_X64%/lib/ILU.lib" ^
+  -DIL_INCLUDE_DIR="%DEVIL_X64%/include/IL" ^
+  "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /W3 /GR /EHsc -DIL_STATIC_LIB" ^
   -DBUILD_TIMESTRETCH:bool=on ^
-  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_V143_X64%\lib\SoundTouch.lib" ^
-  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_V143_X64%\include\soundtouch"
+  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_V145_X64%\lib\SoundTouch.lib" ^
+  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_V145_X64%\include\soundtouch"
 if errorlevel 1 ( echo ERROR: CMake configure failed for ClangCL x64 & exit /b 1 )
 
 cmake --build "%BLD_CLANG_X64%" --config Release -- /maxcpucount:%BUILD_JOBS%
@@ -580,7 +600,6 @@ copy /y "%OUT%\plugins\Shibatch.dll"       "%DEST%\%DIR_CLANG_X64%\plugins\"  > 
 copy /y "%OUT%\plugins\VDubFilter.dll"     "%DEST%\%DIR_CLANG_X64%\plugins\"  > nul
 copy /y "%OUT%\plugins\ImageSeq.dll"       "%DEST%\%DIR_CLANG_X64%\plugins\"  > nul
 copy /y "%OUT%\plugins\TimeStretch.dll"    "%DEST%\%DIR_CLANG_X64%\plugins\"  > nul
-copy /y "%DEVIL_SDK%\lib\x64\Release\DevIL.dll"    "%DEST%\%DIR_CLANG_X64%\plugins\"  > nul
 copy /y "%ORIGIN%\x64\plugins\DirectShowSource.dll" "%DEST%\%DIR_CLANG_X64%\plugins\" > nul
 
 :skip_clang_x64
@@ -607,12 +626,13 @@ cmake -S "%SOURCE_ROOT%" -B "%BLD_V145_X86%" ^
   -DENABLE_PLUGINS:bool=on ^
   -DENABLE_INTEL_SIMD:bool=ON ^
   -DBUILD_IMAGESEQ:bool=on ^
-  -DIL_LIBRARIES="%DEVIL_SDK%\lib\x86\Release\DevIL.lib" ^
-  -DILU_LIBRARIES="%DEVIL_SDK%\lib\x86\Release\ILU.lib" ^
-  -DIL_INCLUDE_DIR="%DEVIL_SDK%\include\IL" ^
+  "-DIL_LIBRARIES=%IL_LIBS_X86%" ^
+  -DILU_LIBRARIES="%DEVIL_X86%/lib/ILU.lib" ^
+  -DIL_INCLUDE_DIR="%DEVIL_X86%/include/IL" ^
+  "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /W3 /GR /EHsc -DIL_STATIC_LIB" ^
   -DBUILD_TIMESTRETCH:bool=on ^
-  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_V143_X86%\lib\SoundTouch.lib" ^
-  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_V143_X86%\include\soundtouch"
+  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_V145_X86%\lib\SoundTouch.lib" ^
+  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_V145_X86%\include\soundtouch"
 if errorlevel 1 ( echo ERROR: CMake configure failed for v145 Win32 & exit /b 1 )
 
 cmake --build "%BLD_V145_X86%" --config Release -- /maxcpucount:%BUILD_JOBS%
@@ -627,7 +647,6 @@ copy /y "%OUT%\plugins\Shibatch.dll"       "%DEST%\%DIR_V145_X86%\plugins\"  > n
 copy /y "%OUT%\plugins\VDubFilter.dll"     "%DEST%\%DIR_V145_X86%\plugins\"  > nul
 copy /y "%OUT%\plugins\ImageSeq.dll"       "%DEST%\%DIR_V145_X86%\plugins\"  > nul
 copy /y "%OUT%\plugins\TimeStretch.dll"    "%DEST%\%DIR_V145_X86%\plugins\"  > nul
-copy /y "%DEVIL_SDK%\lib\x86\Release\DevIL.dll"    "%DEST%\%DIR_V145_X86%\plugins\"  > nul
 copy /y "%ORIGIN%\x86\plugins\DirectShowSource.dll" "%DEST%\%DIR_V145_X86%\plugins\" > nul
 
 :skip_v145_x86
@@ -654,12 +673,13 @@ cmake -S "%SOURCE_ROOT%" -B "%BLD_V145_X64%" ^
   -DENABLE_PLUGINS:bool=on ^
   -DENABLE_INTEL_SIMD:bool=ON ^
   -DBUILD_IMAGESEQ:bool=on ^
-  -DIL_LIBRARIES="%DEVIL_SDK%\lib\x64\Release\DevIL.lib" ^
-  -DILU_LIBRARIES="%DEVIL_SDK%\lib\x64\Release\ILU.lib" ^
-  -DIL_INCLUDE_DIR="%DEVIL_SDK%\include\IL" ^
+  "-DIL_LIBRARIES=%IL_LIBS_X64%" ^
+  -DILU_LIBRARIES="%DEVIL_X64%/lib/ILU.lib" ^
+  -DIL_INCLUDE_DIR="%DEVIL_X64%/include/IL" ^
+  "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /W3 /GR /EHsc -DIL_STATIC_LIB" ^
   -DBUILD_TIMESTRETCH:bool=on ^
-  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_V143_X64%\lib\SoundTouch.lib" ^
-  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_V143_X64%\include\soundtouch"
+  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_V145_X64%\lib\SoundTouch.lib" ^
+  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_V145_X64%\include\soundtouch"
 if errorlevel 1 ( echo ERROR: CMake configure failed for v145 x64 & exit /b 1 )
 
 cmake --build "%BLD_V145_X64%" --config Release -- /maxcpucount:%BUILD_JOBS%
@@ -674,7 +694,6 @@ copy /y "%OUT%\plugins\Shibatch.dll"       "%DEST%\%DIR_V145_X64%\plugins\"  > n
 copy /y "%OUT%\plugins\VDubFilter.dll"     "%DEST%\%DIR_V145_X64%\plugins\"  > nul
 copy /y "%OUT%\plugins\ImageSeq.dll"       "%DEST%\%DIR_V145_X64%\plugins\"  > nul
 copy /y "%OUT%\plugins\TimeStretch.dll"    "%DEST%\%DIR_V145_X64%\plugins\"  > nul
-copy /y "%DEVIL_SDK%\lib\x64\Release\DevIL.dll"    "%DEST%\%DIR_V145_X64%\plugins\"  > nul
 copy /y "%ORIGIN%\x64\plugins\DirectShowSource.dll" "%DEST%\%DIR_V145_X64%\plugins\" > nul
 
 :skip_v145_x64
@@ -705,10 +724,10 @@ rem  UCRT DLLs.  Check with:  aarch64-w64-mingw32-objdump -p X.dll
 rem  (only libc++.dll / libunwind.dll would be a regression).
 rem  See "C++ runtime of the ARM64 build" in the llvm-mingw section at the top.
 rem
-rem  ImageSeq is not part of this variant: the prebuilt DevIL SDK
-rem  has no ARM64 binaries.  TimeStretch needs the aarch64
-rem  SoundTouch build (helpers\makesoundtouch.bat); when that is
-rem  missing, the plugin is left out.
+rem  ImageSeq needs the aarch64 static DevIL chain (helpers\makedevil.ps1
+rem  -Target mingw-arm64), TimeStretch the aarch64 SoundTouch build
+rem  (helpers\makesoundtouch.bat); when one is missing, that plugin is
+rem  left out.
 rem ============================================================
 if "%BUILD_ARM64%"=="1" goto :build_arm64
 echo.
@@ -739,6 +758,14 @@ if exist "%DEPS_ARM64%\lib\libSoundTouch.a" (
     set ARM64_TIMESTRETCH=on
     set ARM64_ST_ARGS=-DSOUNDTOUCH_LINK_LIBRARIES=%DEPS_ARM64%\lib\libSoundTouch.a -DSOUNDTOUCH_INCLUDE_DIRS=%DEPS_ARM64%\include\soundtouch
 )
+rem  ImageSeq needs the aarch64 static DevIL chain
+set ARM64_IMAGESEQ=off
+set ARM64_IL_ARGS=
+if exist "%DEVIL_ARM64%/lib/libIL.a" (
+    set ARM64_IMAGESEQ=on
+    set ARM64_IL_ARGS="-DIL_LIBRARIES=%IL_LIBS_ARM64%" "-DILU_LIBRARIES=%DEVIL_ARM64%/lib/libILU.a" "-DIL_INCLUDE_DIR=%DEVIL_ARM64%/include/IL" "-DCMAKE_CXX_FLAGS=-DIL_STATIC_LIB"
+)
+if "%ARM64_IMAGESEQ%"=="off" echo   ARM64: no ImageSeq -- run helpers\makedevil.ps1 -Target mingw-arm64
 
 cmake -S "%SOURCE_ROOT%" -B "%BLD_ARM64%" ^
   -G Ninja ^
@@ -749,9 +776,9 @@ cmake -S "%SOURCE_ROOT%" -B "%BLD_ARM64%" ^
   -DBUILD_DIRECTSHOWSOURCE:bool=off ^
   -DENABLE_PLUGINS:bool=on ^
   -DENABLE_INTEL_SIMD:bool=OFF ^
-  -DBUILD_IMAGESEQ:bool=off ^
+  -DBUILD_IMAGESEQ:bool=%ARM64_IMAGESEQ% ^
   -DBUILD_VDUBFILTER:bool=off ^
-  -DBUILD_TIMESTRETCH:bool=%ARM64_TIMESTRETCH% %ARM64_ST_ARGS%
+  -DBUILD_TIMESTRETCH:bool=%ARM64_TIMESTRETCH% %ARM64_ST_ARGS% %ARM64_IL_ARGS%
 if errorlevel 1 ( echo ERROR: CMake configure failed for MinGW ARM64 & exit /b 1 )
 
 cmake --build "%BLD_ARM64%" --parallel %BUILD_JOBS%
@@ -765,6 +792,9 @@ copy /y "%OUT%\plugins\ConvertStacked\ConvertStacked.dll" "%DEST%\%DIR_ARM64%\pl
 copy /y "%OUT%\plugins\Shibatch\Shibatch.dll"             "%DEST%\%DIR_ARM64%\plugins\" > nul
 if exist "%OUT%\plugins\TimeStretch\TimeStretch.dll" (
     copy /y "%OUT%\plugins\TimeStretch\TimeStretch.dll" "%DEST%\%DIR_ARM64%\plugins\" > nul
+)
+if exist "%OUT%\plugins\ImageSeq\ImageSeq.dll" (
+    copy /y "%OUT%\plugins\ImageSeq\ImageSeq.dll" "%DEST%\%DIR_ARM64%\plugins\" > nul
 )
 rem  No libc++.dll / libunwind.dll to copy: the C++ runtime is linked in
 rem  statically (see "C++ runtime of the ARM64 build" in the llvm-mingw

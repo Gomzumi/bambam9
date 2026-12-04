@@ -4,7 +4,7 @@
 # that the 3.7.6 release ImageSeq actually contains: zlib-ng, xz (lzma), libjpeg-turbo, libpng, jbigkit,
 # libdeflate, lerc, zstd, libtiff, libsquish, JasPer, DevIL (no OpenEXR, lcms2, libwebp, libmng).
 #
-#   -Target msvc-x64 | msvc-x86     MSVC (Visual Studio generator, -T $Toolset, default v143)
+#   -Target msvc-x64 | msvc-x86     MSVC (Visual Studio generator, -T $Toolset, default v145)
 #   -Target mingw-arm64             llvm-mingw aarch64 (Ninja, toolchains\llvm-mingw-aarch64.cmake), Windows on ARM64
 #   -Target mingw-x64               llvm-mingw x86_64 (Ninja, toolchains\llvm-mingw-x86_64.cmake), Windows x64
 #   -Target macos-arm64 | macos-x86_64   macOS, cross-compiled (Ninja, toolchains\clang-macos-<arch>.cmake: llvm-mingw
@@ -21,11 +21,11 @@
 # only when it differs from the pins below.
 param(
   [Parameter(Mandatory = $true)][ValidateSet('msvc-x64', 'msvc-x86', 'mingw-arm64', 'mingw-x64', 'macos-arm64', 'macos-x86_64')][string]$Target,
-  [string]$Toolset = 'v143',
+  [string]$Toolset = 'v145',
   [string]$Generator = 'Visual Studio 18 2026',
   [switch]$Clean,
   [string[]]$Only = @(),           # build only these libraries (iteration); sources are still prepared
-  [string]$LlvmMingwRoot = 'C:/avsplus_build_deps/llvm-mingw-20261020-ucrt-x86_64'
+  [string]$LlvmMingwRoot = 'C:/avsplus_build_deps/llvm-mingw-20261202-ucrt-x86_64'
 )
 $ErrorActionPreference = 'Stop'
 

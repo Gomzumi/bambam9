@@ -13,7 +13,7 @@
 #                                                                                              macOS 10.15 / 11
 #   Users see the OS, not the toolset (toolset names only in build folders, log, -Variants).
 #   Windows 10/11 only: the Win7 (v143) and XP (v141_xp) variants have been removed.
-#   ImageSeq: static DevIL chain (v143 libs, linked by v145/ClangCL; llvm-mingw for ARM64;
+#   ImageSeq: static DevIL chain (v145 libs, linked by v145/ClangCL; llvm-mingw for ARM64;
 #   macos-arm64 / macos-x86_64 for macOS).
 #   pack      <name>-filesonly\ (licences, html\, sdk\c_loader\, the Windows folders above) + .7z, <name>-pdb.7z;
 #             macOS: <name>_macOS_..-filesonly.tar.xz (helpers\make_macos_package.py: the usr/local layout of
@@ -46,7 +46,7 @@ $SourceRoot   = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $OutRoot      = Join-Path $PSScriptRoot 'release-out'          # final assets
 $BuildRoot    = Join-Path $PSScriptRoot 'release-build'        # bld_rel_* build dirs, logs
 $DepsRoot     = 'C:\avsplus_build_deps'
-$LlvmMingw    = "$DepsRoot\llvm-mingw-20261020-ucrt-x86_64"
+$LlvmMingw    = "$DepsRoot\llvm-mingw-20261202-ucrt-x86_64"
 $SevenZip     = 'C:\Program Files\7-Zip\7z.exe'
 # Inno Setup 6 for all installers
 $Iscc         = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
@@ -55,12 +55,12 @@ $Toolchain    = Join-Path $PSScriptRoot 'toolchains\llvm-mingw-aarch64.cmake'
 $Helpers      = Join-Path $PSScriptRoot 'helpers'
 
 # per variant: generator/toolset/arch, the dependency prefixes, and pub = the user-facing folder name
-# (the v143 static libraries - DevIL chain, SoundTouch - link into v145 as well)
+# (the v145 static libraries - DevIL chain, SoundTouch, strmbase - serve both v145 and ClangCL)
 $Cfg = [ordered]@{
-  'x86-v145' = @{ pub = 'x86'; gen = 'Visual Studio 18 2026'; arch = 'Win32'; ts = 'v145'; st = "$DepsRoot\v143-x86-32"; strm = 'x86'; devil = 'msvc-x86-v143'; modern = $true }
-  'x64-v145' = @{ pub = 'x64'; gen = 'Visual Studio 18 2026'; arch = 'x64'; ts = 'v145'; st = "$DepsRoot\v143-x86-64"; strm = 'x64'; devil = 'msvc-x64-v143'; modern = $true }
-  'x86-clangcl' = @{ pub = 'x86'; gen = 'Visual Studio 18 2026'; arch = 'Win32'; ts = 'clangcl'; st = "$DepsRoot\v143-x86-32"; strm = 'x86'; devil = 'msvc-x86-v143'; modern = $true }
-  'x64-clangcl' = @{ pub = 'x64'; gen = 'Visual Studio 18 2026'; arch = 'x64'; ts = 'clangcl'; st = "$DepsRoot\v143-x86-64"; strm = 'x64'; devil = 'msvc-x64-v143'; modern = $true }
+  'x86-v145' = @{ pub = 'x86'; gen = 'Visual Studio 18 2026'; arch = 'Win32'; ts = 'v145'; st = "$DepsRoot\v145-x86-32"; strm = 'x86'; devil = 'msvc-x86-v145'; modern = $true }
+  'x64-v145' = @{ pub = 'x64'; gen = 'Visual Studio 18 2026'; arch = 'x64'; ts = 'v145'; st = "$DepsRoot\v145-x86-64"; strm = 'x64'; devil = 'msvc-x64-v145'; modern = $true }
+  'x86-clangcl' = @{ pub = 'x86'; gen = 'Visual Studio 18 2026'; arch = 'Win32'; ts = 'clangcl'; st = "$DepsRoot\v145-x86-32"; strm = 'x86'; devil = 'msvc-x86-v145'; modern = $true }
+  'x64-clangcl' = @{ pub = 'x64'; gen = 'Visual Studio 18 2026'; arch = 'x64'; ts = 'clangcl'; st = "$DepsRoot\v145-x86-64"; strm = 'x64'; devil = 'msvc-x64-v145'; modern = $true }
   'arm64'    = @{ pub = 'arm64'; gen = 'Ninja'; arch = 'arm64'; ts = 'llvm-mingw'; st = "$DepsRoot\mingw-arm64"; devil = 'mingw-arm64' }
   # macOS, cross-compiled: not in the Windows packs; the two are joined into one universal macOS package
   'macos-arm64'  = @{ pub = 'macos-arm64'; gen = 'Ninja'; arch = 'arm64'; ts = 'clang-macos'; st = "$DepsRoot\macos-arm64"; devil = 'macos-arm64'; mac = $true; min = '11.0' }
@@ -122,14 +122,14 @@ function Get-DevilPrefix($d) { return "$DepsRoot\devil-$d" }
 if ($Stages -contains 'deps') {
   Log '== stage deps'
   if ($DepsBuild -ne 'off') {
-    # strmbase (DirectShowSource): v143, serves all MSVC variants
-    if ($DepsBuild -eq 'all' -or -not (Test-Path "$DepsRoot\strmbase\x64\strmbase.lib")) {
+    # strmbase (DirectShowSource): v145, serves all MSVC variants
+    if ($DepsBuild -eq 'all' -or -not (Test-Path "$DepsRoot\strmbase-v145\x64\strmbase.lib")) {
       Run cmd.exe @('/c', (Join-Path $Helpers 'makestrmbase.bat')) 'makestrmbase'
     }
-    # SoundTouch (TimeStretch): v143 x86/x64, ARM64, macOS
+    # SoundTouch (TimeStretch): v145 x86/x64, ARM64, macOS
     $stMissing = $Cfg.Values | Where-Object { -not (Test-Path "$($_.st)\lib\SoundTouch.lib") -and -not (Test-Path "$($_.st)\lib\libSoundTouch.a") }
     if ($DepsBuild -eq 'all' -or $stMissing) { Run cmd.exe @('/c', (Join-Path $Helpers 'makesoundtouch.bat')) 'makesoundtouch' }
-    # DevIL chains (static): v143 (v145 + ClangCL), llvm-mingw (ARM64), macOS
+    # DevIL chains (static): v145 (v145 + ClangCL), llvm-mingw (ARM64), macOS
     $chains = $Variants | ForEach-Object { $Cfg[$_].devil } | Sort-Object -Unique
     foreach ($c in $chains) {
       $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Helpers 'makedevil.ps1'))
@@ -185,12 +185,12 @@ if ($Stages -contains 'build') {
       Run cmake @('--install', $b) "install $v"
     } else {
       $tsArg = if ($c.ts -eq 'clangcl') { 'ClangCL' } else { $c.ts }
-      $strmInc = "$DepsRoot\strmbase\include" -replace '\\', '/'
-      $strmLib = "$DepsRoot\strmbase\$($c.strm)\strmbase.lib" -replace '\\', '/'
+      $strmInc = "$DepsRoot\strmbase-v145\include" -replace '\\', '/'
+      $strmLib = "$DepsRoot\strmbase-v145\$($c.strm)\strmbase.lib" -replace '\\', '/'
       $opt += @('-DENABLE_INTEL_SIMD=ON', '-DBUILD_DIRECTSHOWSOURCE=ON',
         "-DDSHOWSRC_BASECLASSES_PATH=$strmInc", "-DDSHOWSRC_BASECLASSES_LIB=$strmLib",
         "-DSOUNDTOUCH_LINK_LIBRARIES=$($c.st)\lib\SoundTouch.lib", "-DSOUNDTOUCH_INCLUDE_DIRS=$($c.st)\include\soundtouch")
-      # ImageSeq: the static DevIL chain (v143), the same way for all
+      # ImageSeq: the static DevIL chain (v145), the same way for all
       $opt += @("-DIL_LIBRARIES=$(($ImageSeqLibsMsvc | ForEach-Object { "$dpf/lib/$_.lib" }) -join ';')",
         "-DILU_LIBRARIES=$dpf/lib/ILU.lib", "-DIL_INCLUDE_DIR=$dpf/include/IL",
         '-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /W3 /GR /EHsc -DIL_STATIC_LIB')

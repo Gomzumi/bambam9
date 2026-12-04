@@ -50,18 +50,11 @@ Visual Studio generator presets (a solution; CMake GUI, or ``cmake --preset``):
 | ``vs-v145-x64``           | VS 18 2026, x64 / Win32, ``v145``                  |
 | ``vs-v145-win32``         |                                                    |
 +---------------------------+----------------------------------------------------+
-| ``vs-v143-x64``           | VS 18 2026, x64 / Win32, ``v143`` (Windows 7       |
-| ``vs-v143-win32``         | compatible runtime)                                |
-+---------------------------+----------------------------------------------------+
 | ``vs-clangcl-x64``        | VS 18 2026, x64 / Win32, ``ClangCL``               |
 | ``vs-clangcl-win32``      |                                                    |
 +---------------------------+----------------------------------------------------+
 | ``vs-intel-x64``          | VS 18 2026, x64, ``Intel C++ Compiler 2025``       |
 |                           | (icx). Needs the oneAPI environment, see below.    |
-+---------------------------+----------------------------------------------------+
-| ``vs2022-v141xp-x64``     | VS 17 2022, x64 / Win32, ``v141_xp``,              |
-| ``vs2022-v141xp-win32``   | ``WINXP_SUPPORT=ON``, Win32 also                   |
-|                           | ``MSVC_CPU_ARCH=SSE2``. VS 2026 has no ``v141_xp``.|
 +---------------------------+----------------------------------------------------+
 
 Ninja presets (VS Open Folder, or the command line):
@@ -89,9 +82,11 @@ which is ignored by git and is separate from ``avisynth-build`` and the
 ``build_release.bat`` folders.
 
 All presets use the options of the matching ``build_release.bat`` variant
-(plugins on, DirectShowSource off, DevIL and SoundTouch paths). The ARM64
-presets: no Intel SIMD, no ImageSeq and VDubFilter, TimeStretch with the
-aarch64 SoundTouch library.
+(plugins on, DirectShowSource off, DevIL and SoundTouch paths). Windows 10/11
+only: the XP and Windows 7 presets have been removed. ImageSeq links the static
+DevIL chain (``IL_STATIC_LIB``), so there is no ``DevIL.dll``. The ARM64
+presets: no Intel SIMD and VDubFilter; ImageSeq and TimeStretch with the
+aarch64 DevIL chain and SoundTouch library.
 
 
 CMake GUI
@@ -115,14 +110,17 @@ side; switching variants is choosing another preset.
 Prerequisites
 -------------
 
-* Visual Studio 2022 or 2026 with the **C++ CMake tools for Windows**
-  component (it brings CMake and Ninja).
+* Visual Studio 2026 with the **C++ CMake tools for Windows** component (it
+  brings CMake and Ninja); the dependencies are built with its ``v145`` toolset.
 * The dependencies at the paths used by ``build_release.bat``:
 
-  * x64: ``C:\avsplus_build_deps\DevIL Windows SDK`` and
-    ``C:\avsplus_build_deps\v143-x86-64`` (SoundTouch).
-  * ARM64: ``C:\avsplus_build_deps\llvm-mingw-20261020-ucrt-x86_64`` and
-    ``C:\avsplus_build_deps\mingw-arm64`` (aarch64 SoundTouch).
+  * x64: ``C:\avsplus_build_deps\devil-msvc-x64-v145`` (static DevIL chain,
+    ``helpers\makedevil.ps1 -Target msvc-x64``) and
+    ``C:\avsplus_build_deps\v145-x86-64`` (SoundTouch, ``helpers\makesoundtouch.bat``);
+    Win32: ``devil-msvc-x86-v145`` and ``v145-x86-32``.
+  * ARM64: ``C:\avsplus_build_deps\llvm-mingw-20261202-ucrt-x86_64``,
+    ``C:\avsplus_build_deps\devil-mingw-arm64`` (``makedevil.ps1 -Target
+    mingw-arm64``) and ``C:\avsplus_build_deps\mingw-arm64`` (aarch64 SoundTouch).
 
 Different paths: do not edit ``CMakePresets.json``, put a
 ``CMakeUserPresets.json`` (it is not tracked by git) next to it, which inherits a

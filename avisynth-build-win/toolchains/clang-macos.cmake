@@ -34,7 +34,7 @@ set(CMAKE_SYSTEM_NAME Darwin)
 # the target CPU: the root CMakeLists.txt picks NEON or Intel SIMD from it
 set(CMAKE_SYSTEM_PROCESSOR ${AVS_MACOS_ARCH})
 
-set(AVS_LLVM_MINGW_ROOT "C:/avsplus_build_deps/llvm-mingw-20261020-ucrt-x86_64" CACHE PATH
+set(AVS_LLVM_MINGW_ROOT "C:/avsplus_build_deps/llvm-mingw-20261202-ucrt-x86_64" CACHE PATH
     "Root directory of the llvm-mingw installation (its clang is used)")
 set(AVS_MACOS_SDK "C:/avsplus_build_deps/MacOSX27.2.sdk" CACHE PATH "The extracted MacOSX.sdk")
 set(AVS_MACOS_LD "C:/avsplus_build_deps/macos-ld/ld64.lld.exe" CACHE FILEPATH
