@@ -7,6 +7,7 @@
 #   -Target msvc-x64 | msvc-x86     MSVC (Visual Studio generator, -T $Toolset, default v143)
 #           -Toolset v141_xp        Windows XP (VS 2022 generator by default); XP-specific changes, see "XP" below
 #   -Target mingw-arm64             llvm-mingw aarch64 (Ninja, toolchains\llvm-mingw-aarch64.cmake), Windows on ARM64
+#   -Target mingw-x64               llvm-mingw x86_64 (Ninja, toolchains\llvm-mingw-x86_64.cmake), Windows x64
 #   -Target macos-arm64 | macos-x86_64   macOS, cross-compiled (Ninja, toolchains\clang-macos-<arch>.cmake: llvm-mingw
 #                                   clang, lld Mach-O, Apple's MacOSX.sdk; see contributing/cross_macos.rst)
 #   -Clean                          delete the prefix and the build folders first
@@ -27,7 +28,7 @@
 # The stamp file records the pins a prefix was built from; make_release.bat (DEPS_BUILD=auto) rebuilds
 # only when it differs from the pins below.
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('msvc-x64', 'msvc-x86', 'mingw-arm64', 'macos-arm64', 'macos-x86_64')][string]$Target,
+  [Parameter(Mandatory = $true)][ValidateSet('msvc-x64', 'msvc-x86', 'mingw-arm64', 'mingw-x64', 'macos-arm64', 'macos-x86_64')][string]$Target,
   [string]$Toolset = 'v143',
   [string]$Generator = 'Visual Studio 18 2026',
   [switch]$Clean,
@@ -65,8 +66,8 @@ $Used = @($Pins.Keys | Where-Object { $x = $Pins[$_].xp; -not $x -or ($x -eq 'on
 $Tag       = if ($IsMsvc) { "$Target-$Toolset" } else { $Target }
 $BuildRoot = "C:\avsplus-build-deps\devil-build\$Tag"
 $Prefix    = "C:\avsplus_build_deps\devil-$Tag"
-$Arch      = if ($Target -eq 'msvc-x64') { 'x64' } elseif ($Target -eq 'msvc-x86') { 'Win32' } elseif ($Target -eq 'macos-x86_64') { 'x86_64' } else { 'arm64' }
-$TcName    = if ($IsMac) { "clang-macos-$Arch.cmake" } else { 'llvm-mingw-aarch64.cmake' }
+$Arch      = if ($Target -eq 'msvc-x64' -or $Target -eq 'mingw-x64') { 'x64' } elseif ($Target -eq 'msvc-x86') { 'Win32' } elseif ($Target -eq 'macos-x86_64') { 'x86_64' } else { 'arm64' }
+$TcName    = if ($IsMac) { "clang-macos-$Arch.cmake" } elseif ($Target -eq 'mingw-x64') { 'llvm-mingw-x86_64.cmake' } else { 'llvm-mingw-aarch64.cmake' }
 $Toolchain = (Join-Path $PSScriptRoot "..\toolchains\$TcName") -replace '\\', '/'
 $PrefixFwd = $Prefix -replace '\\', '/'
 
@@ -103,7 +104,10 @@ function Get-Source($name) {
       $h = (Get-FileHash $tgz -Algorithm SHA256).Hash.ToLower()
       if ($p.sha256 -and $h -ne $p.sha256) { throw "$name sha256 mismatch: $h" }
       Log "$name sha256 $h"
-      Run tar @('-xzf', $tgz, '-C', $dir)
+      # Windows' own tar (bsdtar): a GNU tar found first on PATH (Git Bash, e.g. in CI) reads C:\... as host 'C'
+      $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+      if (-not (Test-Path $tar)) { $tar = 'tar' }
+      Run $tar @('-xzf', $tgz, '-C', $dir)
     }
   }
   return $dir
@@ -186,9 +190,9 @@ if ($IsXp) {
 $cpu = if ($Arch -eq 'x64' -or $Arch -eq 'x86_64') { 'x86_64' } elseif ($Arch -eq 'arm64') { 'aarch64' } else { 'i686' }
 Build-CMake 'zlib-ng'       '' @('-DZLIB_COMPAT=ON', '-DZLIB_ENABLE_TESTS=OFF', '-DWITH_GTEST=OFF', "-DPKGCONFIG_INSTALL_DIR=$PrefixFwd/lib/pkgconfig")
 Build-CMake 'xz'            '' @('-DXZ_TOOL_XZ=OFF', '-DXZ_TOOL_XZDEC=OFF', '-DXZ_TOOL_LZMADEC=OFF', '-DXZ_TOOL_LZMAINFO=OFF', '-DXZ_TOOL_SCRIPTS=OFF', '-DXZ_DOC=OFF', '-DXZ_NLS=OFF', '-DBUILD_TESTING=OFF')
-# macOS x86_64: the x86 SIMD code of libjpeg-turbo is NASM assembly; without nasm on PATH it is built without SIMD
+# macOS x86_64, mingw-x64: the x86 SIMD code of libjpeg-turbo is NASM assembly; without nasm on PATH it is built without SIMD
 $jpegSimd = @()
-if ($IsMac -and $Arch -eq 'x86_64' -and -not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+if ((($IsMac -and $Arch -eq 'x86_64') -or $Target -eq 'mingw-x64') -and -not (Get-Command nasm -ErrorAction SilentlyContinue)) {
   Log 'no nasm on PATH: libjpeg-turbo without SIMD'; $jpegSimd = @('-DWITH_SIMD=OFF')
 }
 Build-CMake 'libjpeg-turbo' '' (@('-DENABLE_SHARED=OFF', "-DCMAKE_SYSTEM_PROCESSOR=$cpu", '-DWITH_TURBOJPEG=OFF', '-DWITH_CRT_DLL=ON') + $jpegSimd)  # else /MT
@@ -227,6 +231,6 @@ $stamp = foreach ($n in $Used) {
   $p = $Pins[$n]
   if ($p.kind -eq 'git') { "$n $($p.url) $((git -C "$SrcRoot\$n" rev-parse HEAD))" } else { "$n $($p.url)" }
 }
-$stamp += if ($IsMsvc) { "toolset $Toolset $Generator $Arch" } elseif ($IsMac) { "toolset $TcName $LlvmMingwRoot $Arch" } else { "toolset llvm-mingw $LlvmMingwRoot $Arch" }
+$stamp += if ($IsMsvc) { "toolset $Toolset $Generator $Arch" } elseif ($IsMac) { "toolset $TcName $LlvmMingwRoot $Arch" } else { "toolset llvm-mingw $TcName $LlvmMingwRoot $Arch" }
 $stamp | Set-Content "$Prefix\deps_stamp.txt"
 Log "done: $Prefix"
