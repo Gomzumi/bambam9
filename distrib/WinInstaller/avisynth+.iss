@@ -1,10 +1,10 @@
 ﻿;!!!Conditional!!!  comment out the following define to ignore VS redistributables
 ;#define WITH_VC_REDIST
-;/DNO_VC_REDIST: no redistributable. /DWITH_VC_REDIST (+ /DVcRedistX86=... /DVcRedistX64=..., file names in
-;..\Prerequisites, installed as VC_redist.x86/x64.exe): the given (current) redistributable instead of the XP one.
-;make_release.ps1: main installer WITH_VC_REDIST with the 14.44 files (as 3.7.6), XP installer the default (14.27).
+;/DNO_VC_REDIST: no redistributable. Default (or /DWITH_VC_REDIST): the current redistributable,
+;..\Prerequisites\VC_redist.x86/x64.exe (other file names: /DVcRedistX86=... /DVcRedistX64=...).
+;Windows 10/11 only: the XP and Win7 installers have been removed.
 #if !defined(NO_VC_REDIST) && !defined(WITH_VC_REDIST)
-#define WITH_VC_REDIST_XP
+#define WITH_VC_REDIST
 #endif
 #ifndef VcRedistX86
 #define VcRedistX86 "VC_redist.x86.exe"
@@ -12,11 +12,6 @@
 #ifndef VcRedistX64
 #define VcRedistX64 "VC_redist.x64.exe"
 #endif
-;Note 1: do not enable both.
-;Note 2: XP: Though Microsoft Visual C++ Redistributable (2015-2022) still installs on older OS's,
-;XP support has been ended, an older redistributable (officially 14.27.29114.0) needed for XP
-;along with a specially built version of Avisynth+ (v141_xp toolset, /Zc:threadSafeInit-).
-;XP version of redistributable must be renamed to VC_redist_14.27.29114.0.x86.exe and VC_redist_14.27.29114.0.x64.exe
 
 ;headers and c lib are OK, but documentation is not up to date, anyway we include them
 #define WITH_SDK
@@ -49,18 +44,14 @@
 #ifndef BuildDir64
 #define BuildDir64 "x64"
 #endif
-;Minimum Windows version; Inno Setup 6+ rejects anything below 6.0 (XP needs Inno Setup 5)
+;Minimum Windows version: Windows 10
 #ifndef MinVer
-#define MinVer "5.1sp3"
+#define MinVer "10.0"
 #endif
 ;.\x86\Output\...
 ;.\x64\Output\...
 
-#ifdef WITH_VC_REDIST_XP
-#define VcVersion "Microsoft Visual C++ Redistributable for Visual Studio 2015-2019 (latest XP compatible)"
-#else
 #define VcVersion "Microsoft Visual C++ Redistributable for Visual Studio 2015-2022"
-#endif
 
 #define BuildDate GetFileDateTimeString(AddBackslash(BuildDir32) + "Output\AviSynth.dll", 'yyyy/mm/dd', '-',);
 
@@ -188,9 +179,6 @@ Source: "{#BuildDir32}\Output\AviSynth.dll"; DestDir:{sys}; Components: main\avs
 Source: "{#BuildDir32}\Output\System\DevIL.dll"; DestDir:{sys}; Components: main\avs32; Flags: 32bit ignoreversion skipifsourcedoesntexist 
 Source: "{#BuildDir32}\Output\Plugins\*.dll"; DestDir:{code:GetAvsDirsPlus|PlugPlus32}; Components: main\avs32; Flags: ignoreversion 
 Source: "..\ColorPresets\*"; DestDir:{code:GetAvsDirsPlus|PlugPlus32}; Components: main\avs32; Flags: ignoreversion 
-#ifdef WITH_VC_REDIST_XP
-Source: "..\Prerequisites\VC_redist_14.27.29114.0.x86.exe"; DestDir: {app}; DestName: "VC_redist.x86.exe"; Components: main\avs32; Flags: deleteafterinstall; Check: IncludeVcRedist()
-#endif
 #ifdef WITH_VC_REDIST
 ;get latest from https://www.visualstudio.com/downloads/
 Source: "..\Prerequisites\{#VcRedistX86}"; DestDir: {app}; DestName: "VC_redist.x86.exe"; Components: main\avs32; Flags: deleteafterinstall; Check: IncludeVcRedist()
@@ -200,9 +188,6 @@ Source: "{#BuildDir64}\Output\AviSynth.dll"; DestDir:{sys}; Components: main\avs
 Source: "{#BuildDir64}\Output\System\DevIL.dll"; DestDir:{sys}; Components: main\avs64; Flags: 64bit ignoreversion skipifsourcedoesntexist 
 Source: "{#BuildDir64}\Output\Plugins\*.dll"; DestDir:{code:GetAvsDirsPlus|PlugPlus64}; Components: main\avs64; Flags: ignoreversion 
 Source: "..\ColorPresets\*"; DestDir:{code:GetAvsDirsPlus|PlugPlus64}; Components: main\avs64; Flags: ignoreversion
-#ifdef WITH_VC_REDIST_XP
-Source: "..\Prerequisites\VC_redist_14.27.29114.0.x64.exe"; DestDir: {app}; DestName: "VC_redist.x64.exe"; Components: main\avs64; Flags: deleteafterinstall; Check: IncludeVcRedist()
-#endif
 #ifdef WITH_VC_REDIST
 ;get latest from https://www.visualstudio.com/downloads/
 Source: "..\Prerequisites\{#VcRedistX64}"; DestDir: {app}; DestName: "VC_redist.x64.exe"; Components: main\avs64; Flags: deleteafterinstall; Check: IncludeVcRedist()
@@ -821,8 +806,7 @@ end;
 
 function IncludeVcRedist(): boolean;
 begin
-  // true for both: the XP variant was never copied nor run before (only WITH_VC_REDIST was tested)
-  #if defined(WITH_VC_REDIST) || defined(WITH_VC_REDIST_XP)
+  #ifdef WITH_VC_REDIST
   Result := True;
   #else
   Result := False;

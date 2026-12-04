@@ -53,30 +53,12 @@
         "SOUNDTOUCH_INCLUDE_DIRS": "C:/avsplus_build_deps/v143-x86-32/include/soundtouch"
       }
     },
-    {
-      "name": "deps-st-xp-x64",
-      "hidden": true,
-      "cacheVariables": {
-        "BUILD_TIMESTRETCH": "ON",
-        "SOUNDTOUCH_LINK_LIBRARIES": "C:/avsplus_build_deps/xp-x86-64/lib/SoundTouch.lib",
-        "SOUNDTOUCH_INCLUDE_DIRS": "C:/avsplus_build_deps/xp-x86-64/include/soundtouch"
-      }
-    },
-    {
-      "name": "deps-st-xp-win32",
-      "hidden": true,
-      "cacheVariables": {
-        "BUILD_TIMESTRETCH": "ON",
-        "SOUNDTOUCH_LINK_LIBRARIES": "C:/avsplus_build_deps/xp-x86-32/lib/SoundTouch.lib",
-        "SOUNDTOUCH_INCLUDE_DIRS": "C:/avsplus_build_deps/xp-x86-32/include/soundtouch"
-      }
-    },
 
     {
       "name": "vs-base",
       "hidden": true,
       "inherits": "win-base",
-      "description": "Visual Studio generator: a .slnx/.sln in out/build/<preset>, for CMake GUI (Preset drop-down, Open Project).",
+      "description": "Visual Studio generator: a .slnx/.sln in out/build/<preset>, for CMake GUI (Preset drop-down, Open Project). Windows 10/11 only.",
       "cacheVariables": {
         "ENABLE_INTEL_SIMD": "ON",
         "WINXP_SUPPORT": "OFF"
@@ -101,18 +83,6 @@
       "architecture": "Win32", "toolset": "v145"
     },
     {
-      "name": "vs-v143-x64",
-      "displayName": "VS 2026 v143 x64 (Win7)",
-      "inherits": [ "vs2026-base", "deps-devil-x64", "deps-st-v143-x64" ],
-      "architecture": "x64", "toolset": "v143"
-    },
-    {
-      "name": "vs-v143-win32",
-      "displayName": "VS 2026 v143 Win32 (Win7)",
-      "inherits": [ "vs2026-base", "deps-devil-win32", "deps-st-v143-win32" ],
-      "architecture": "Win32", "toolset": "v143"
-    },
-    {
       "name": "vs-clangcl-x64",
       "displayName": "VS 2026 ClangCL x64",
       "inherits": [ "vs2026-base", "deps-devil-x64", "deps-st-v143-x64" ],
@@ -130,22 +100,6 @@
       "description": "Start CMake GUI / the prompt after oneAPI setvars-vcvarsall.bat, otherwise CMake does not find the linker (CMAKE_LINKER-NOTFOUND).",
       "inherits": [ "vs2026-base", "deps-devil-x64", "deps-st-v143-x64" ],
       "architecture": "x64", "toolset": "Intel C++ Compiler 2025"
-    },
-    {
-      "name": "vs2022-v141xp-x64",
-      "displayName": "VS 2022 v141_xp x64 (XP)",
-      "inherits": [ "vs-base", "deps-devil-x64", "deps-st-xp-x64" ],
-      "generator": "Visual Studio 17 2022",
-      "architecture": "x64", "toolset": "v141_xp",
-      "cacheVariables": { "WINXP_SUPPORT": "ON" }
-    },
-    {
-      "name": "vs2022-v141xp-win32",
-      "displayName": "VS 2022 v141_xp Win32 (XP)",
-      "inherits": [ "vs-base", "deps-devil-win32", "deps-st-xp-win32" ],
-      "generator": "Visual Studio 17 2022",
-      "architecture": "Win32", "toolset": "v141_xp",
-      "cacheVariables": { "WINXP_SUPPORT": "ON", "MSVC_CPU_ARCH": "SSE2" }
     },
 
     {
@@ -240,13 +194,9 @@
   "buildPresets": [
     { "name": "vs-v145-x64", "configurePreset": "vs-v145-x64", "configuration": "Release" },
     { "name": "vs-v145-win32", "configurePreset": "vs-v145-win32", "configuration": "Release" },
-    { "name": "vs-v143-x64", "configurePreset": "vs-v143-x64", "configuration": "Release" },
-    { "name": "vs-v143-win32", "configurePreset": "vs-v143-win32", "configuration": "Release" },
     { "name": "vs-clangcl-x64", "configurePreset": "vs-clangcl-x64", "configuration": "Release" },
     { "name": "vs-clangcl-win32", "configurePreset": "vs-clangcl-win32", "configuration": "Release" },
     { "name": "vs-intel-x64", "configurePreset": "vs-intel-x64", "configuration": "Release" },
-    { "name": "vs2022-v141xp-x64", "configurePreset": "vs2022-v141xp-x64", "configuration": "Release" },
-    { "name": "vs2022-v141xp-win32", "configurePreset": "vs2022-v141xp-win32", "configuration": "Release" },
     { "name": "x64-msvc-debug", "configurePreset": "x64-msvc-debug" },
     { "name": "x64-msvc-release", "configurePreset": "x64-msvc-release" },
     { "name": "arm64-llvm-mingw-debug", "configurePreset": "arm64-llvm-mingw-debug" },

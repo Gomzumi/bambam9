@@ -1,16 +1,16 @@
 @echo off
 rem ===========================================================================
 rem  makestrmbase.bat - builds the DirectShow base classes (strmbase.lib), needed by the
-rem  DirectShowSource plugin, from the Windows SDK 7.1 samples, with the v141_xp toolset.
+rem  DirectShowSource plugin, from the Windows SDK 7.1 samples, with the v143 toolset.
 rem
-rem  One v141_xp build serves both the XP (v141_xp) and the main (v143) DirectShowSource:
-rem  a static library from an older MSVC toolset links into a newer one.
+rem  One v143 build serves all MSVC builds (v145, ClangCL): a static library from an
+rem  older MSVC toolset links into a newer one.
 rem
 rem  Source : %BASECLASSES_SRC% (Windows SDK 7.1 samples, read only; copied to a work folder)
 rem  Work   : %WORK%
 rem  Output : %OUT%\x86\strmbase.lib, %OUT%\x64\strmbase.lib  (+ the headers in %OUT%\include)
 rem
-rem  Needs Visual Studio 2022 with "MSVC v141 - VS 2017 C++ build tools" (v141_xp).
+rem  Needs Visual Studio (2026 or 2022) with the v143 C++ build tools.
 rem  Usage  : makestrmbase.bat
 rem ===========================================================================
 setlocal EnableExtensions
@@ -24,15 +24,15 @@ if not exist "%BASECLASSES_SRC%\BaseClasses.vcxproj" (
   exit /b 1
 )
 
-rem --- MSBuild of Visual Studio 2022 (it has the v141_xp toolset; VS 2026 does not) ---
+rem --- MSBuild of the newest Visual Studio with the C++ tools ---
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
-set "VS2022="
-for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -version [17.0^,18.0^) -products * -requires Microsoft.VisualStudio.Component.VC.v141.x86.x64 -property installationPath`) do set "VS2022=%%i"
-if not defined VS2022 (
-  echo ERROR: Visual Studio 2022 with the v141 toolset not found
+set "VSDIR="
+for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+if not defined VSDIR (
+  echo ERROR: Visual Studio with the C++ tools not found
   exit /b 1
 )
-set "MSBUILD=%VS2022%\MSBuild\Current\Bin\MSBuild.exe"
+set "MSBUILD=%VSDIR%\MSBuild\Current\Bin\MSBuild.exe"
 
 rem --- fresh copy of the sources (without the old build outputs) ---
 if exist "%WORK%" rmdir /s /q "%WORK%"
@@ -43,9 +43,9 @@ copy /y "%BASECLASSES_SRC%\BaseClasses.vcxproj" "%WORK%\" > nul
 copy /y "%BASECLASSES_SRC%\BaseClasses.vcxproj.filters" "%WORK%\" > nul
 
 for %%P in (Win32 x64) do (
-  echo === strmbase Release_MBCS %%P, v141_xp ===
+  echo === strmbase Release_MBCS %%P, v143 ===
   "%MSBUILD%" "%WORK%\BaseClasses.vcxproj" /nologo /v:minimal /m ^
-    /p:Configuration=Release_MBCS /p:Platform=%%P /p:PlatformToolset=v141_xp /p:TargetName=strmbase ^
+    /p:Configuration=Release_MBCS /p:Platform=%%P /p:PlatformToolset=v143 /p:TargetName=strmbase ^
     /p:OutDir="%WORK%\out\%%P\\" /p:IntDir="%WORK%\obj\%%P\\"
   if errorlevel 1 (
     echo ERROR: strmbase build failed for %%P

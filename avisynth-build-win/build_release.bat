@@ -8,23 +8,15 @@ rem  Produces a set of developer binary builds for testing and
 rem  distribution to beta testers.  This is NOT an official
 rem  release (no installer, no compiled HTML docs).
 rem
-rem  Up to 11 configurations are built in sequence:
-rem    1. v141_xp  Win32  -- Windows XP 32-bit (SSE2, v141_xp toolset)   [optional]
-rem    2. v141_xp  x64    -- Windows XP 64-bit (v141_xp toolset)        [optional]
-rem    3. ClangCL  Win32  -- 32-bit, Clang/LLVM front-end
-rem    4. ClangCL  x64    -- 64-bit, Clang/LLVM front-end
-rem    5. v145     Win32  -- 32-bit, current MSVC (VS 2026 native)
-rem    6. v145     x64    -- 64-bit, current MSVC (VS 2026 native)
-rem    7. v143     x64    -- 64-bit, Win7-compat MSVC (VS 2022 toolset)
-rem    8. v143     Win32  -- 32-bit, Win7-compat MSVC (VS 2022 toolset)
-rem    9. MinGW    ARM64  -- Windows on ARM64 (aarch64), cross-compiled
-rem   10. macOS    arm64  -- Apple silicon, cross-compiled            [needs Apple's SDK]
-rem   11. macOS    x86_64 -- Intel Macs; 10+11 are joined into a universal .tar.xz package
-rem
-rem  The two v141_xp builds (and their folder/dependency setup) are
-rem  controlled by the BUILD_XP switch below.  The v141_xp toolset is
-rem  not part of VS2026 any more -- it is only available in VS2022 --
-rem  so the XP builds are configured with the VS 2022 generator.
+rem  Up to 7 configurations are built in sequence (Windows 10/11; the
+rem  XP and Windows 7 builds have been removed):
+rem    1. ClangCL  Win32  -- 32-bit, Clang/LLVM front-end
+rem    2. ClangCL  x64    -- 64-bit, Clang/LLVM front-end
+rem    3. v145     Win32  -- 32-bit, current MSVC (VS 2026 native)
+rem    4. v145     x64    -- 64-bit, current MSVC (VS 2026 native)
+rem    5. MinGW    ARM64  -- Windows on ARM64 (aarch64), cross-compiled
+rem    6. macOS    arm64  -- Apple silicon, cross-compiled            [needs Apple's SDK]
+rem    7. macOS    x86_64 -- Intel Macs; 6+7 are joined into a universal .tar.xz package
 rem
 rem  The ARM64 build is controlled by the BUILD_ARM64 switch below; it
 rem  needs the llvm-mingw toolchain (see LLVM_MINGW_ROOT in the
@@ -43,26 +35,19 @@ rem  CONFIGURATION  -- update before each dev build run
 rem ============================================================
 
 rem  Which variants to build.  Set a switch to 0 to skip that group --
-rem  handy when iterating on a single variant, since the XP build alone
-rem  takes almost an hour.  The groups are:
-rem    BUILD_XP     the two v141_xp (Windows XP) builds
+rem  handy when iterating on a single variant.  The groups are:
 rem    BUILD_CLANG  the two ClangCL builds
 rem    BUILD_V145   the two v145 (current MSVC) builds
-rem    BUILD_WIN7   the two v143 (Windows 7) builds
 rem    BUILD_ARM64  the MinGW ARM64 (aarch64) build
 rem    BUILD_MACOS  the two macOS builds and the universal package
 rem  Only the variants that are switched on get their destination folder,
 rem  their dependency checks and a build slot.
 rem
-rem  The v141_xp toolset was removed from VS2026, so the XP builds need
-rem  the VS2022 installation; on a VS2026-only machine they cannot be run.
 rem  Every switch can also be set from the environment before the run, e.g.
 rem      set BUILD_CLANG=0 && set BUILD_V145=0 && build_release.bat
 rem  to build a single variant.
-if not defined BUILD_XP    set "BUILD_XP=0"
 if not defined BUILD_CLANG set "BUILD_CLANG=1"
 if not defined BUILD_V145  set "BUILD_V145=1"
-if not defined BUILD_WIN7  set "BUILD_WIN7=1"
 
 rem  The Windows-on-ARM64 (aarch64) build.  It is on by default, but it
 rem  needs the llvm-mingw toolchain (see LLVM_MINGW_ROOT in the DETECTION
@@ -126,18 +111,6 @@ rem  MSVC_VER  and CLANG_VER (current v145/ClangCL toolchain) are
 rem  auto-detected below via vswhere -- the installed toolchain moves
 rem  forward on its own (e.g. LLVM 20.1.x -> 22.1.3) and hardcoding
 rem  them here just goes stale silently.
-rem
-rem  WIN7_MSVC_VER and WIN7_TV stay manual: they identify the older,
-rem  deliberately pinned v143 (VS 2022-era) toolset used for Windows 7
-rem  compatibility (see BUILD v143 section below), which is NOT the
-rem  toolchain vswhere reports as "latest" -- there is no reliable way
-rem  to ask vswhere for "the v143 toolset's own version" specifically.
-rem  Update these only when the pinned v143 toolset itself is changed.
-rem  WIN7_MSVC_VER : cl.exe version of the v143 toolset (e.g. "19.44")
-rem  WIN7_TV       : second label for the win7 folder, the VS 2022
-rem                  toolset minor version (e.g. "17.14")
-set WIN7_MSVC_VER=19.44
-set WIN7_TV=17.14
 
 rem  Locate the Visual Studio installation (vswhere ships with VS since 2017).
 rem  Note: paths under "Program Files (x86)" contain literal parentheses,
@@ -309,12 +282,8 @@ rem
 rem  SoundTouch (static, built from source with cmake --target install):
 rem    Source:  https://codeberg.org/soundtouch/soundtouch
 rem    See also: avisynth-build-win\helpers\makesoundtouch.bat
-rem    Two toolset variants are built:
-rem      v141_xp -- used by the v141_xp builds (only needed if BUILD_XP=1)
-rem      v143    -- used by all other builds
+rem    The v143 libraries are used by the ClangCL and v145 builds.
 set DEVIL_SDK=C:\avsplus_build_deps\DevIL Windows SDK
-set DEPS_XP_X86=C:\avsplus_build_deps\xp-x86-32
-set DEPS_XP_X64=C:\avsplus_build_deps\xp-x86-64
 set DEPS_V143_X86=C:\avsplus_build_deps\v143-x86-32
 set DEPS_V143_X64=C:\avsplus_build_deps\v143-x86-64
 rem  aarch64 (Windows on ARM64) SoundTouch, built with the MinGW toolchain
@@ -384,25 +353,17 @@ set DEST=%DEST_ROOT%\%BUILD_NAME%
 set ORIGIN=%BUILD_ROOT%\release-sample
 
 rem  Destination subfolder names
-set DIR_XP_X86=x86-xp
-set DIR_XP_X64=x64-xp
 set DIR_CLANG_X86=x86-%MSVC_VER%-clangcl-llvm-%CLANG_VER%
 set DIR_CLANG_X64=x64-%MSVC_VER%-clangcl-llvm-%CLANG_VER%
 set DIR_V145_X86=x86-%MSVC_VER%
 set DIR_V145_X64=x64-%MSVC_VER%
-set DIR_WIN7_X64=x64-win7-%WIN7_MSVC_VER%-%WIN7_TV%
-set DIR_WIN7_X86=x86-win7-%WIN7_MSVC_VER%-%WIN7_TV%
 set DIR_ARM64=arm64-mingw-clang-%LLVM_MINGW_VER%
 
 rem  Isolated CMake build directories
-set BLD_XP_X86=%BUILD_ROOT%\bld_xp_x86
-set BLD_XP_X64=%BUILD_ROOT%\bld_xp_x64
 set BLD_CLANG_X86=%BUILD_ROOT%\bld_clang_x86
 set BLD_CLANG_X64=%BUILD_ROOT%\bld_clang_x64
 set BLD_V145_X86=%BUILD_ROOT%\bld_v145_x86
 set BLD_V145_X64=%BUILD_ROOT%\bld_v145_x64
-set BLD_WIN7_X64=%BUILD_ROOT%\bld_win7_x64
-set BLD_WIN7_X86=%BUILD_ROOT%\bld_win7_x86
 set BLD_ARM64=%BUILD_ROOT%\bld_lm_arm64
 set BLD_MACOS=%BUILD_ROOT%\bld_macos
 rem  oldest macOS of the universal package: the x86_64 half (the arm64 half: 11.0, the first on Apple silicon)
@@ -411,10 +372,8 @@ set MACOS_PKG_NAME=AviSynthPlus_%BUILD_NAME%_macOS_10.15+_universal-filesonly
 rem  Build counter / total (for the "[BUILD n/N]" progress messages)
 rem  -- counts only the variants that are switched on
 set TOTAL_BUILDS=0
-if "%BUILD_XP%"=="1"    set /a TOTAL_BUILDS+=2
 if "%BUILD_CLANG%"=="1" set /a TOTAL_BUILDS+=2
 if "%BUILD_V145%"=="1"  set /a TOTAL_BUILDS+=2
-if "%BUILD_WIN7%"=="1"  set /a TOTAL_BUILDS+=2
 if "%BUILD_ARM64%"=="1" set /a TOTAL_BUILDS+=1
 if "%BUILD_MACOS%"=="1" set /a TOTAL_BUILDS+=2
 set BUILDNUM=0
@@ -445,10 +404,8 @@ if not exist "%ORIGIN%" (
 )
 rem  DevIL is only needed by the ImageSeq plugin, which is not part of
 rem  the ARM64 variant.
-if "%BUILD_XP%"=="1" goto :check_devil
 if "%BUILD_CLANG%"=="1" goto :check_devil
 if "%BUILD_V145%"=="1" goto :check_devil
-if "%BUILD_WIN7%"=="1" goto :check_devil
 goto :skip_devil_check
 :check_devil
 if not exist "%DEVIL_SDK%\lib\x64\Release\DevIL.lib" (
@@ -458,22 +415,9 @@ if not exist "%DEVIL_SDK%\lib\x64\Release\DevIL.lib" (
     exit /b 1
 )
 :skip_devil_check
-if "%BUILD_XP%"=="1" (
-    if not exist "%DEPS_XP_X64%\lib\SoundTouch.lib" (
-        echo ERROR: SoundTouch v141_xp x64 not found at: %DEPS_XP_X64%\lib\SoundTouch.lib
-        echo        Run helpers\makesoundtouch.bat to build SoundTouch.
-        goto :fatal_exit
-    )
-    if not exist "%DEPS_XP_X86%\lib\SoundTouch.lib" (
-        echo ERROR: SoundTouch v141_xp x86 not found at: %DEPS_XP_X86%\lib\SoundTouch.lib
-        echo        Run helpers\makesoundtouch.bat to build SoundTouch.
-        goto :fatal_exit
-    )
-)
-rem  The ClangCL, v145 and v143 builds all use the v143 SoundTouch libraries
+rem  The ClangCL and v145 builds use the v143 SoundTouch libraries
 if "%BUILD_CLANG%"=="1" goto :check_soundtouch_v143
 if "%BUILD_V145%"=="1" goto :check_soundtouch_v143
-if "%BUILD_WIN7%"=="1" goto :check_soundtouch_v143
 goto :skip_soundtouch_check
 :check_soundtouch_v143
 if not exist "%DEPS_V143_X64%\lib\SoundTouch.lib" (
@@ -525,10 +469,8 @@ echo [STEP 1] Creating destination folder structure...
 
 rem  Only the variants that are switched on get a destination folder
 set DIRLIST=
-if "%BUILD_XP%"=="1"    set "DIRLIST=%DIRLIST% %DIR_XP_X86% %DIR_XP_X64%"
 if "%BUILD_CLANG%"=="1" set "DIRLIST=%DIRLIST% %DIR_CLANG_X86% %DIR_CLANG_X64%"
 if "%BUILD_V145%"=="1"  set "DIRLIST=%DIRLIST% %DIR_V145_X86% %DIR_V145_X64%"
-if "%BUILD_WIN7%"=="1"  set "DIRLIST=%DIRLIST% %DIR_WIN7_X64% %DIR_WIN7_X86%"
 if "%BUILD_ARM64%"=="1" set "DIRLIST=%DIRLIST% %DIR_ARM64%"
 
 for %%D in (%DIRLIST%) do (
@@ -536,11 +478,6 @@ for %%D in (%DIRLIST%) do (
     mkdir "%DEST%\%%D\c_api"  2>nul
 )
 
-rem  XP builds carry an empty system\ folder (legacy placeholder)
-if "%BUILD_XP%"=="1" (
-    mkdir "%DEST%\%DIR_XP_X86%\system" 2>nul
-    mkdir "%DEST%\%DIR_XP_X64%\system" 2>nul
-)
 mkdir "%DEST%\include\avs"         2>nul
 
 
@@ -553,113 +490,6 @@ copy /y "%SOURCE_ROOT%\distrib\gpl.txt"                   "%DEST%\" > nul
 copy /y "%SOURCE_ROOT%\distrib\OFL.TXT"                   "%DEST%\" > nul
 copy /y "%SOURCE_ROOT%\distrib\lgpl_for_used_libs.txt"    "%DEST%\" > nul
 copy /y "%SOURCE_ROOT%\distrib\Readme\readme_history.txt" "%DEST%\" > nul
-
-
-rem ============================================================
-rem  BUILD  v141_xp  Win32  (Windows XP, 32-bit, SSE2)  [optional]
-rem
-rem  The v141_xp toolset is only in VS2022, so this build uses the
-rem  VS 2022 generator.
-rem ============================================================
-if "%BUILD_XP%"=="0" (
-    echo.
-    echo [SKIP] v141_xp Win32 -- BUILD_XP=0, skipping...
-    goto :skip_xp_x86
-)
-set /a BUILDNUM+=1
-echo.
-echo [BUILD %BUILDNUM%/%TOTAL_BUILDS%] v141_xp Win32 -- XP-compatible 32-bit, SSE2...
-
-if exist "%BLD_XP_X86%" rmdir /s /q "%BLD_XP_X86%" 2>nul
-
-cmake -S "%SOURCE_ROOT%" -B "%BLD_XP_X86%" ^
-  -G "Visual Studio 17 2022" -A Win32 -T "v141_xp" ^
-  -DMSVC_CPU_ARCH:string="SSE2" ^
-  -DWINXP_SUPPORT:bool=on ^
-  -DBUILD_DIRECTSHOWSOURCE:bool=off ^
-  -DENABLE_PLUGINS:bool=on ^
-  -DENABLE_INTEL_SIMD:bool=ON ^
-  -DBUILD_IMAGESEQ:bool=on ^
-  -DIL_LIBRARIES="%DEVIL_SDK%\lib\x86\Release\DevIL.lib" ^
-  -DILU_LIBRARIES="%DEVIL_SDK%\lib\x86\Release\ILU.lib" ^
-  -DIL_INCLUDE_DIR="%DEVIL_SDK%\include\IL" ^
-  -DBUILD_TIMESTRETCH:bool=on ^
-  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_XP_X86%\lib\SoundTouch.lib" ^
-  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_XP_X86%\include\soundtouch"
-if errorlevel 1 ( echo ERROR: CMake configure failed for v141_xp Win32 & exit /b 1 )
-
-cmake --build "%BLD_XP_X86%" --config Release -- /maxcpucount:%BUILD_JOBS%
-if errorlevel 1 ( echo ERROR: Build failed for v141_xp Win32 & exit /b 1 )
-
-echo   Assembling %DIR_XP_X86%...
-set OUT=%BLD_XP_X86%\Output
-copy /y "%OUT%\AviSynth.dll"               "%DEST%\%DIR_XP_X86%\"          > nul
-copy /y "%OUT%\c_api\AviSynth.lib"         "%DEST%\%DIR_XP_X86%\c_api\"    > nul
-copy /y "%OUT%\plugins\ConvertStacked.dll" "%DEST%\%DIR_XP_X86%\plugins\"  > nul
-copy /y "%OUT%\plugins\Shibatch.dll"       "%DEST%\%DIR_XP_X86%\plugins\"  > nul
-copy /y "%OUT%\plugins\VDubFilter.dll"     "%DEST%\%DIR_XP_X86%\plugins\"  > nul
-copy /y "%OUT%\plugins\ImageSeq.dll"       "%DEST%\%DIR_XP_X86%\plugins\"  > nul
-copy /y "%OUT%\plugins\TimeStretch.dll"    "%DEST%\%DIR_XP_X86%\plugins\"  > nul
-copy /y "%DEVIL_SDK%\lib\x86\Release\DevIL.dll"    "%DEST%\%DIR_XP_X86%\plugins\"  > nul
-copy /y "%ORIGIN%\x86\plugins\DirectShowSource.dll" "%DEST%\%DIR_XP_X86%\plugins\" > nul
-if exist "%ORIGIN%\x86\plugins\imageseq-xp-legacy" (
-    xcopy /e /y /i /q "%ORIGIN%\x86\plugins\imageseq-xp-legacy" "%DEST%\%DIR_XP_X86%\plugins\imageseq-xp-legacy" > nul
-)
-
-:skip_xp_x86
-
-
-rem ============================================================
-rem  BUILD  v141_xp  x64  (Windows XP, 64-bit)  [optional]
-rem
-rem  The v141_xp toolset is only in VS2022, so this build uses the
-rem  VS 2022 generator.
-rem ============================================================
-if "%BUILD_XP%"=="0" (
-    echo.
-    echo [SKIP] v141_xp x64 -- BUILD_XP=0, skipping...
-    goto :skip_xp_x64
-)
-set /a BUILDNUM+=1
-echo.
-echo [BUILD %BUILDNUM%/%TOTAL_BUILDS%] v141_xp x64 -- XP-compatible 64-bit...
-
-if exist "%BLD_XP_X64%" rmdir /s /q "%BLD_XP_X64%" 2>nul
-
-cmake -S "%SOURCE_ROOT%" -B "%BLD_XP_X64%" ^
-  -G "Visual Studio 17 2022" -A x64 -T "v141_xp" ^
-  -DWINXP_SUPPORT:bool=on ^
-  -DBUILD_DIRECTSHOWSOURCE:bool=off ^
-  -DENABLE_PLUGINS:bool=on ^
-  -DENABLE_INTEL_SIMD:bool=ON ^
-  -DBUILD_IMAGESEQ:bool=on ^
-  -DIL_LIBRARIES="%DEVIL_SDK%\lib\x64\Release\DevIL.lib" ^
-  -DILU_LIBRARIES="%DEVIL_SDK%\lib\x64\Release\ILU.lib" ^
-  -DIL_INCLUDE_DIR="%DEVIL_SDK%\include\IL" ^
-  -DBUILD_TIMESTRETCH:bool=on ^
-  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_XP_X64%\lib\SoundTouch.lib" ^
-  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_XP_X64%\include\soundtouch"
-if errorlevel 1 ( echo ERROR: CMake configure failed for v141_xp x64 & exit /b 1 )
-
-cmake --build "%BLD_XP_X64%" --config Release -- /maxcpucount:%BUILD_JOBS%
-if errorlevel 1 ( echo ERROR: Build failed for v141_xp x64 & exit /b 1 )
-
-echo   Assembling %DIR_XP_X64%...
-set OUT=%BLD_XP_X64%\Output
-copy /y "%OUT%\AviSynth.dll"               "%DEST%\%DIR_XP_X64%\"          > nul
-copy /y "%OUT%\c_api\AviSynth.lib"         "%DEST%\%DIR_XP_X64%\c_api\"    > nul
-copy /y "%OUT%\plugins\ConvertStacked.dll" "%DEST%\%DIR_XP_X64%\plugins\"  > nul
-copy /y "%OUT%\plugins\Shibatch.dll"       "%DEST%\%DIR_XP_X64%\plugins\"  > nul
-copy /y "%OUT%\plugins\VDubFilter.dll"     "%DEST%\%DIR_XP_X64%\plugins\"  > nul
-copy /y "%OUT%\plugins\ImageSeq.dll"       "%DEST%\%DIR_XP_X64%\plugins\"  > nul
-copy /y "%OUT%\plugins\TimeStretch.dll"    "%DEST%\%DIR_XP_X64%\plugins\"  > nul
-copy /y "%DEVIL_SDK%\lib\x64\Release\DevIL.dll"    "%DEST%\%DIR_XP_X64%\plugins\"  > nul
-copy /y "%ORIGIN%\x64\plugins\DirectShowSource.dll" "%DEST%\%DIR_XP_X64%\plugins\" > nul
-if exist "%ORIGIN%\x64\plugins\imageseq-xp-legacy" (
-    xcopy /e /y /i /q "%ORIGIN%\x64\plugins\imageseq-xp-legacy" "%DEST%\%DIR_XP_X64%\plugins\imageseq-xp-legacy" > nul
-)
-
-:skip_xp_x64
 
 
 rem ============================================================
@@ -848,111 +678,6 @@ copy /y "%DEVIL_SDK%\lib\x64\Release\DevIL.dll"    "%DEST%\%DIR_V145_X64%\plugin
 copy /y "%ORIGIN%\x64\plugins\DirectShowSource.dll" "%DEST%\%DIR_V145_X64%\plugins\" > nul
 
 :skip_v145_x64
-
-
-rem ============================================================
-rem  BUILD  v143  x64  (64-bit, Windows 7, MSVC 19.44)
-rem
-rem  The v145 toolset (19.50+) links the CRT against CreateFile2, a
-rem  kernel32 entry point introduced in Windows 8 that does not exist
-rem  in Windows 7.  v145-built DLLs crash at startup with a missing
-rem  entry point error.  MSVC 19.44 (v143) uses CreateFileW instead
-rem  and is the highest toolset that still runs on Windows 7.
-rem ============================================================
-if "%BUILD_WIN7%"=="0" (
-    echo.
-    echo [SKIP] v143 x64 -- BUILD_WIN7=0, skipping...
-    goto :skip_win7_x64
-)
-set /a BUILDNUM+=1
-echo.
-echo [BUILD %BUILDNUM%/%TOTAL_BUILDS%] v143 x64 -- Windows 7 compatible, MSVC %WIN7_MSVC_VER%...
-
-if exist "%BLD_WIN7_X64%" rmdir /s /q "%BLD_WIN7_X64%" 2>nul
-
-cmake -S "%SOURCE_ROOT%" -B "%BLD_WIN7_X64%" ^
-  -G "Visual Studio 18 2026" -A x64 -T "v143" ^
-  -DWINXP_SUPPORT:bool=off ^
-  -DBUILD_DIRECTSHOWSOURCE:bool=off ^
-  -DENABLE_PLUGINS:bool=on ^
-  -DENABLE_INTEL_SIMD:bool=ON ^
-  -DBUILD_IMAGESEQ:bool=on ^
-  -DIL_LIBRARIES="%DEVIL_SDK%\lib\x64\Release\DevIL.lib" ^
-  -DILU_LIBRARIES="%DEVIL_SDK%\lib\x64\Release\ILU.lib" ^
-  -DIL_INCLUDE_DIR="%DEVIL_SDK%\include\IL" ^
-  -DBUILD_TIMESTRETCH:bool=on ^
-  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_V143_X64%\lib\SoundTouch.lib" ^
-  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_V143_X64%\include\soundtouch"
-if errorlevel 1 ( echo ERROR: CMake configure failed for v143 x64 & exit /b 1 )
-
-cmake --build "%BLD_WIN7_X64%" --config Release -- /maxcpucount:%BUILD_JOBS%
-if errorlevel 1 ( echo ERROR: Build failed for v143 x64 & exit /b 1 )
-
-echo   Assembling %DIR_WIN7_X64%...
-set OUT=%BLD_WIN7_X64%\Output
-copy /y "%OUT%\AviSynth.dll"               "%DEST%\%DIR_WIN7_X64%\"          > nul
-copy /y "%OUT%\c_api\AviSynth.lib"         "%DEST%\%DIR_WIN7_X64%\c_api\"    > nul
-copy /y "%OUT%\plugins\ConvertStacked.dll" "%DEST%\%DIR_WIN7_X64%\plugins\"  > nul
-copy /y "%OUT%\plugins\Shibatch.dll"       "%DEST%\%DIR_WIN7_X64%\plugins\"  > nul
-copy /y "%OUT%\plugins\VDubFilter.dll"     "%DEST%\%DIR_WIN7_X64%\plugins\"  > nul
-copy /y "%OUT%\plugins\ImageSeq.dll"       "%DEST%\%DIR_WIN7_X64%\plugins\"  > nul
-copy /y "%OUT%\plugins\TimeStretch.dll"    "%DEST%\%DIR_WIN7_X64%\plugins\"  > nul
-copy /y "%DEVIL_SDK%\lib\x64\Release\DevIL.dll"    "%DEST%\%DIR_WIN7_X64%\plugins\"  > nul
-copy /y "%ORIGIN%\x64\plugins\DirectShowSource.dll" "%DEST%\%DIR_WIN7_X64%\plugins\" > nul
-
-:skip_win7_x64
-
-
-rem ============================================================
-rem  BUILD  v143  Win32  (32-bit, Windows 7, MSVC 19.44)
-rem
-rem  Same Win7 compatibility rationale as build 7 (v143 x64).
-rem  Provides a 32-bit Win7 option without requiring the older
-rem  v141_xp toolset.  Users needing XP support should still
-rem  use the v141_xp Win32 variant.
-rem ============================================================
-if "%BUILD_WIN7%"=="0" (
-    echo.
-    echo [SKIP] v143 Win32 -- BUILD_WIN7=0, skipping...
-    goto :skip_win7_x86
-)
-set /a BUILDNUM+=1
-echo.
-echo [BUILD %BUILDNUM%/%TOTAL_BUILDS%] v143 Win32 -- Windows 7 compatible, MSVC %WIN7_MSVC_VER%...
-
-if exist "%BLD_WIN7_X86%" rmdir /s /q "%BLD_WIN7_X86%" 2>nul
-
-cmake -S "%SOURCE_ROOT%" -B "%BLD_WIN7_X86%" ^
-  -G "Visual Studio 18 2026" -A Win32 -T "v143" ^
-  -DWINXP_SUPPORT:bool=off ^
-  -DBUILD_DIRECTSHOWSOURCE:bool=off ^
-  -DENABLE_PLUGINS:bool=on ^
-  -DENABLE_INTEL_SIMD:bool=ON ^
-  -DBUILD_IMAGESEQ:bool=on ^
-  -DIL_LIBRARIES="%DEVIL_SDK%\lib\x86\Release\DevIL.lib" ^
-  -DILU_LIBRARIES="%DEVIL_SDK%\lib\x86\Release\ILU.lib" ^
-  -DIL_INCLUDE_DIR="%DEVIL_SDK%\include\IL" ^
-  -DBUILD_TIMESTRETCH:bool=on ^
-  -DSOUNDTOUCH_LINK_LIBRARIES="%DEPS_V143_X86%\lib\SoundTouch.lib" ^
-  -DSOUNDTOUCH_INCLUDE_DIRS="%DEPS_V143_X86%\include\soundtouch"
-if errorlevel 1 ( echo ERROR: CMake configure failed for v143 Win32 & exit /b 1 )
-
-cmake --build "%BLD_WIN7_X86%" --config Release -- /maxcpucount:%BUILD_JOBS%
-if errorlevel 1 ( echo ERROR: Build failed for v143 Win32 & exit /b 1 )
-
-echo   Assembling %DIR_WIN7_X86%...
-set OUT=%BLD_WIN7_X86%\Output
-copy /y "%OUT%\AviSynth.dll"               "%DEST%\%DIR_WIN7_X86%\"          > nul
-copy /y "%OUT%\c_api\AviSynth.lib"         "%DEST%\%DIR_WIN7_X86%\c_api\"    > nul
-copy /y "%OUT%\plugins\ConvertStacked.dll" "%DEST%\%DIR_WIN7_X86%\plugins\"  > nul
-copy /y "%OUT%\plugins\Shibatch.dll"       "%DEST%\%DIR_WIN7_X86%\plugins\"  > nul
-copy /y "%OUT%\plugins\VDubFilter.dll"     "%DEST%\%DIR_WIN7_X86%\plugins\"  > nul
-copy /y "%OUT%\plugins\ImageSeq.dll"       "%DEST%\%DIR_WIN7_X86%\plugins\"  > nul
-copy /y "%OUT%\plugins\TimeStretch.dll"    "%DEST%\%DIR_WIN7_X86%\plugins\"  > nul
-copy /y "%DEVIL_SDK%\lib\x86\Release\DevIL.dll"    "%DEST%\%DIR_WIN7_X86%\plugins\"  > nul
-copy /y "%ORIGIN%\x86\plugins\DirectShowSource.dll" "%DEST%\%DIR_WIN7_X86%\plugins\" > nul
-
-:skip_win7_x86
 
 
 rem ============================================================
@@ -1173,10 +898,8 @@ rem ============================================================
 echo.
 echo [STEP 3] Copying include headers...
 set INC_SRC=
-if "%BUILD_WIN7%"=="1" if exist "%BLD_WIN7_X86%\Output\include" set "INC_SRC=%BLD_WIN7_X86%\Output\include"
-if not defined INC_SRC if "%BUILD_V145%"=="1" if exist "%BLD_V145_X86%\Output\include" set "INC_SRC=%BLD_V145_X86%\Output\include"
+if "%BUILD_V145%"=="1" if exist "%BLD_V145_X86%\Output\include" set "INC_SRC=%BLD_V145_X86%\Output\include"
 if not defined INC_SRC if "%BUILD_CLANG%"=="1" if exist "%BLD_CLANG_X86%\Output\include" set "INC_SRC=%BLD_CLANG_X86%\Output\include"
-if not defined INC_SRC if "%BUILD_XP%"=="1" if exist "%BLD_XP_X86%\Output\include" set "INC_SRC=%BLD_XP_X86%\Output\include"
 if defined INC_SRC (
     xcopy /e /y /i /q "%INC_SRC%" "%DEST%\include" > nul
 ) else (

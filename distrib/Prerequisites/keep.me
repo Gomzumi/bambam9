@@ -5,19 +5,14 @@ File naming
 -----------
 The installer scripts search for the redistributables under these names:
 
-  VC_redist.x86.exe / .x64.exe / .arm64.exe        latest v14 (rolling), modern build only (Win10+)
-  VC_redist_14.44.35211.0.x86.exe / .x64.exe       Win7 build (v143, VS2022 17.14 toolset)
-  VC_redist_14.27.29114.0.x86.exe / .x64.exe       XP build (v141_xp toolset)
+  VC_redist.x86.exe / .x64.exe / .arm64.exe        latest v14 (rolling); Windows 10/11 only
 
-The latest one keeps the generic name, because the permalink moves forward. The OS-limited ones carry
-their file version in the name: rename the downloaded VC_redist.<arch>.exe accordingly.
+The builds are Windows 10/11 only (the XP and Windows 7 builds have been removed), so only the latest
+redistributable is needed. make_release.ps1 refreshes it before building the installers.
 
 Downloads
 ---------
   latest (Win10+):  https://aka.ms/vc14/vc_redist.x86.exe (also .x64.exe, .arm64.exe)
-  Win7 (14.44):     https://aka.ms/vs/17/release/vc_redist.x86.exe (also .x64.exe)
-                    the VS2022 17.14 permalink; served 14.44.35211.0 when last checked (2026-10-25)
-  XP (14.27/14.28): see the links at the end
   https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist
 
 Which runtime for which build, and why
@@ -27,9 +22,6 @@ and it must itself run on the target OS. A newer runtime runs older-built DLLs (
 compatible since VS2015); the reverse is not guaranteed. The breaking changes that set the limits:
 
 1. 2020, after VS2019 16.7 (14.27): the v14 runtime officially drops Windows XP.
-   Last XP-capable redistributable: 14.27.29114.0 (some report 14.28.29213.0 still working).
-   XP builds need v141_xp, /Zc:threadSafeInit-, and this old runtime.
-   See https://github.com/AviSynth/AviSynthPlus/issues/241
 
 2. 2024, VS2022 17.10 (14.40): std::mutex got a constexpr constructor.
    A DLL built with 14.40 or newer, run on an older msvcp140.dll (before 14.40), crashes with an
@@ -40,23 +32,6 @@ compatible since VS2015); the reverse is not guaranteed. The breaking changes th
 
 3. 2025, VS2026 (14.50): the toolset and the runtime drop Windows 7, 8 and 8.1 (Win10 / Server 2016 minimum).
    The 14.50+ STL calls Windows 8+ APIs unconditionally. The latest redistributable (14.51 when last
-   checked) does not run on Windows 7.
-   The 14.44 line (VS2022 17.14, v143) is the last one for Windows 7: the Win7 build is made with
-   the 14.44 toolset and ships the 14.44.35211.0 redistributable.
-   Windows 7 SP1 / Server 2008 R2 also needs KB2999226 (Universal C Runtime).
-   Reported working on Server 2008 R2 x64 (Doom9, 2026-02).
+   checked) does not run on Windows 7. This is why the builds are Windows 10/11 only.
 
-The build number within a minor line does not matter (14.44.35207 toolset with the 14.44.35211 runtime is fine).
-
-Important note on XP
---------------------
-  Microsoft ended support for Windows XP on April 8, 2014.
-  XP-specific AviSynth builds still require a _compatible_ (= not latest) Visual C++ runtime.
-  The last redistributable to support Windows XP is version 16.7 (file version 14.27.29114.0*).
-  If Windows XP apps are deployed with or updated to a later version of the redistributable, the apps won't run.
-  https://my.visualstudio.com/downloads?Visual%20Studio%202019%20version%2016.7
-
-  *Others experienced that the latest XP compatible version is 14.28.29213.0.
-  Links to official installers for last XP compatible Microsoft Visual C++ 2015-2019 Redistributable (version 14.28.29213):
-  x64 - https://download.visualstudio.microsoft.com/download/pr/566435ac-4e1c-434b-b93f-aecc71e8cffc/B75590149FA14B37997C35724BC93776F67E08BFF9BD5A69FACBF41B3846D084/VC_redist.x64.exe
-  x86 - https://download.visualstudio.microsoft.com/download/pr/566435ac-4e1c-434b-b93f-aecc71e8cffc/0D59EC7FDBF05DE813736BF875CEA5C894FFF4769F60E32E87BD48406BBF0A3A/VC_redist.x86.exe
+The build number within a minor line does not matter (e.g. a 14.44.35207 toolset with the 14.44.35211 runtime).

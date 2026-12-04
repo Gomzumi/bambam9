@@ -7,14 +7,13 @@
 #   with -ClangCL, both modern builds:
 #   x86-clangcl, x64-clangcl  ClangCL (VS 2026)   x86\ x64\         <name>.exe (the default)   10
 #   x86-v145, x64-v145  v145, MSVC                x86-msvc\ x64-msvc\  <name>_msvc.exe         10
-#   x86-v143, x64-v143  v143 14.44 (VS 2026 -T)   x86-win7\ x64-win7\  <name>_win7.exe         7 SP1
-#   x86-xp, x64-xp      v141_xp (VS 2022)         x86-xp\ x64-xp\   <name>_xp.exe              XP SP3
 #   arm64               llvm-mingw aarch64        arm64\            <name>_arm64.exe           10 on ARM
 #   macos-arm64, macos-x86_64  clang of llvm-mingw + Apple's SDK (cross build, contributing/cross_macos.rst)
 #                       one universal macOS package:  <name>_macOS_10.15+_universal-filesonly.tar.xz, .pkg
 #                                                                                              macOS 10.15 / 11
 #   Users see the OS, not the toolset (toolset names only in build folders, log, -Variants).
-#   ImageSeq: static DevIL chain (v143 libs, also linked by v145/ClangCL; v141_xp libs for XP; llvm-mingw for ARM64;
+#   Windows 10/11 only: the Win7 (v143) and XP (v141_xp) variants have been removed.
+#   ImageSeq: static DevIL chain (v143 libs, linked by v145/ClangCL; llvm-mingw for ARM64;
 #   macos-arm64 / macos-x86_64 for macOS).
 #   pack      <name>-filesonly\ (licences, html\, sdk\c_loader\, the Windows folders above) + .7z, <name>-pdb.7z;
 #             macOS: <name>_macOS_..-filesonly.tar.xz (helpers\make_macos_package.py: the usr/local layout of
@@ -28,7 +27,7 @@
 # Usage: make_release.ps1 [-Stages deps,build,check,docs,pack,installer] [-Variants ...] [-Tag name] [-ClangCL]
 param(
   [string[]]$Stages = @('deps', 'build', 'check', 'docs', 'pack'),
-  [string[]]$Variants = @('x86-v145', 'x64-v145', 'x86-v143', 'x64-v143', 'x86-xp', 'x64-xp', 'arm64', 'macos-arm64', 'macos-x86_64'),
+  [string[]]$Variants = @('x86-v145', 'x64-v145', 'arm64', 'macos-arm64', 'macos-x86_64'),
   [string]$Tag = '',
   [ValidateSet('auto', 'all', 'off')][string]$DepsBuild = $(if ($env:DEPS_BUILD) { $env:DEPS_BUILD } else { 'auto' }),
   [int]$Jobs = 8,
@@ -49,14 +48,9 @@ $BuildRoot    = Join-Path $PSScriptRoot 'release-build'        # bld_rel_* build
 $DepsRoot     = 'C:\avsplus_build_deps'
 $LlvmMingw    = "$DepsRoot\llvm-mingw-20261020-ucrt-x86_64"
 $SevenZip     = 'C:\Program Files\7-Zip\7z.exe'
-# Inno Setup: 5.6.1 (unicode) for the main + XP installers, as 3.7.6 (5.5.7; 6.0 dropped XP); 6.x for ARM64 (as 3.7.6: 6.3.0)
-# https://files.jrsoftware.org/is/5/innosetup-5.6.1-unicode.exe . Without IS5, IS6 is used and the XP installer gets MinVersion 6.1sp1 (not for XP)
-$Iscc5        = 'C:\Program Files (x86)\Inno Setup 5\ISCC.exe'
+# Inno Setup 6 for all installers
 $Iscc         = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
-# VC++ redistributables, in distrib\Prerequisites (keep.me): the Win7 installer gets the frozen 14.44 pair, the
-# default (v145) installer the rolling VC_redist.<arch>.exe (refreshed below), the XP one the 14.27 pair (.iss default)
-$VcRedistWin7X86 = 'VC_redist_14.44.35211.0.x86.exe'
-$VcRedistWin7X64 = 'VC_redist_14.44.35211.0.x64.exe'
+# VC++ redistributable, in distrib\Prerequisites (keep.me): the rolling VC_redist.<arch>.exe (refreshed below)
 $Toolchain    = Join-Path $PSScriptRoot 'toolchains\llvm-mingw-aarch64.cmake'
 $Helpers      = Join-Path $PSScriptRoot 'helpers'
 
@@ -67,10 +61,6 @@ $Cfg = [ordered]@{
   'x64-v145' = @{ pub = 'x64'; gen = 'Visual Studio 18 2026'; arch = 'x64'; ts = 'v145'; st = "$DepsRoot\v143-x86-64"; strm = 'x64'; devil = 'msvc-x64-v143'; modern = $true }
   'x86-clangcl' = @{ pub = 'x86'; gen = 'Visual Studio 18 2026'; arch = 'Win32'; ts = 'clangcl'; st = "$DepsRoot\v143-x86-32"; strm = 'x86'; devil = 'msvc-x86-v143'; modern = $true }
   'x64-clangcl' = @{ pub = 'x64'; gen = 'Visual Studio 18 2026'; arch = 'x64'; ts = 'clangcl'; st = "$DepsRoot\v143-x86-64"; strm = 'x64'; devil = 'msvc-x64-v143'; modern = $true }
-  'x86-v143' = @{ pub = 'x86-win7'; gen = 'Visual Studio 18 2026'; arch = 'Win32'; ts = 'v143'; st = "$DepsRoot\v143-x86-32"; strm = 'x86'; devil = 'msvc-x86-v143' }
-  'x64-v143' = @{ pub = 'x64-win7'; gen = 'Visual Studio 18 2026'; arch = 'x64'; ts = 'v143'; st = "$DepsRoot\v143-x86-64"; strm = 'x64'; devil = 'msvc-x64-v143' }
-  'x86-xp'   = @{ pub = 'x86-xp'; gen = 'Visual Studio 17 2022'; arch = 'Win32'; ts = 'v141_xp'; st = "$DepsRoot\xp-x86-32"; strm = 'x86'; devil = 'msvc-x86-v141_xp'; xp = $true }
-  'x64-xp'   = @{ pub = 'x64-xp'; gen = 'Visual Studio 17 2022'; arch = 'x64'; ts = 'v141_xp'; st = "$DepsRoot\xp-x86-64"; strm = 'x64'; devil = 'msvc-x64-v141_xp'; xp = $true }
   'arm64'    = @{ pub = 'arm64'; gen = 'Ninja'; arch = 'arm64'; ts = 'llvm-mingw'; st = "$DepsRoot\mingw-arm64"; devil = 'mingw-arm64' }
   # macOS, cross-compiled: not in the Windows packs; the two are joined into one universal macOS package
   'macos-arm64'  = @{ pub = 'macos-arm64'; gen = 'Ninja'; arch = 'arm64'; ts = 'clang-macos'; st = "$DepsRoot\macos-arm64"; devil = 'macos-arm64'; mac = $true; min = '11.0' }
@@ -132,14 +122,14 @@ function Get-DevilPrefix($d) { return "$DepsRoot\devil-$d" }
 if ($Stages -contains 'deps') {
   Log '== stage deps'
   if ($DepsBuild -ne 'off') {
-    # strmbase (DirectShowSource): v141_xp, serves all MSVC variants
+    # strmbase (DirectShowSource): v143, serves all MSVC variants
     if ($DepsBuild -eq 'all' -or -not (Test-Path "$DepsRoot\strmbase\x64\strmbase.lib")) {
       Run cmd.exe @('/c', (Join-Path $Helpers 'makestrmbase.bat')) 'makestrmbase'
     }
-    # SoundTouch (TimeStretch): five prefixes
+    # SoundTouch (TimeStretch): v143 x86/x64, ARM64, macOS
     $stMissing = $Cfg.Values | Where-Object { -not (Test-Path "$($_.st)\lib\SoundTouch.lib") -and -not (Test-Path "$($_.st)\lib\libSoundTouch.a") }
     if ($DepsBuild -eq 'all' -or $stMissing) { Run cmd.exe @('/c', (Join-Path $Helpers 'makesoundtouch.bat')) 'makesoundtouch' }
-    # DevIL chains (static): v143 (modern + Win7), v141_xp (XP), llvm-mingw (ARM64)
+    # DevIL chains (static): v143 (v145 + ClangCL), llvm-mingw (ARM64), macOS
     $chains = $Variants | ForEach-Object { $Cfg[$_].devil } | Sort-Object -Unique
     foreach ($c in $chains) {
       $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Helpers 'makedevil.ps1'))
@@ -200,16 +190,11 @@ if ($Stages -contains 'build') {
       $opt += @('-DENABLE_INTEL_SIMD=ON', '-DBUILD_DIRECTSHOWSOURCE=ON',
         "-DDSHOWSRC_BASECLASSES_PATH=$strmInc", "-DDSHOWSRC_BASECLASSES_LIB=$strmLib",
         "-DSOUNDTOUCH_LINK_LIBRARIES=$($c.st)\lib\SoundTouch.lib", "-DSOUNDTOUCH_INCLUDE_DIRS=$($c.st)\include\soundtouch")
-      # ImageSeq: the static DevIL chain of the variant's toolset (XP: the v141_xp chain), the same way for all
+      # ImageSeq: the static DevIL chain (v143), the same way for all
       $opt += @("-DIL_LIBRARIES=$(($ImageSeqLibsMsvc | ForEach-Object { "$dpf/lib/$_.lib" }) -join ';')",
         "-DILU_LIBRARIES=$dpf/lib/ILU.lib", "-DIL_INCLUDE_DIR=$dpf/include/IL",
         '-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /W3 /GR /EHsc -DIL_STATIC_LIB')
-      if ($c.xp) {
-        $opt += '-DWINXP_SUPPORT=ON'
-        if ($c.arch -eq 'Win32') { $opt += '-DMSVC_CPU_ARCH=SSE2' }
-      } else {
-        $opt += '-DWINXP_SUPPORT=OFF'
-      }
+      $opt += '-DWINXP_SUPPORT=OFF'
       # Release code (/O2 /Ob2) + PDB: /Zi, linked with /DEBUG but keeping /OPT:REF /OPT:ICF (which /DEBUG turns off
       # by default)
       $opt += @('-DCMAKE_CXX_FLAGS_RELEASE=/MD /O2 /Ob2 /DNDEBUG /Zi', '-DCMAKE_C_FLAGS_RELEASE=/MD /O2 /Ob2 /DNDEBUG /Zi',  # /MD: the runtime comes from these flags here (old CMake policy)
@@ -245,13 +230,6 @@ function Get-VariantFiles($v) {
   }
   return @{ core = "$b\Output\AviSynth.dll"; plugins = @(Get-ChildItem "$b\Output\plugins" -Filter *.dll | ForEach-Object FullName) }
 }
-# KERNEL32/ADVAPI32 functions that exist only from Vista (or later) on: an XP DLL must not import them
-$VistaApis = '^(GetTickCount64|.*SRWLock.*|.*ConditionVariable.*|InitOnce\w+|CreateSymbolicLink\w*|GetFinalPathNameByHandle\w*|' +
-  'InitializeCriticalSectionEx|Create(Event|Mutex|Semaphore|WaitableTimer)Ex\w*|GetFileInformationByHandleEx|' +
-  'SetFileInformationByHandle|CompareStringEx|LCMapStringEx|GetLocaleInfoEx|\w*LocaleName\w*|' +
-  'GetPhysicallyInstalledSystemMemory|QueryFullProcessImageName\w*|GetCurrentProcessorNumber\w*|CancelIoEx|' +
-  '\w*Threadpool\w*|GetErrorMode|SetThreadErrorMode|K32\w+|GetDynamicTimeZoneInformation|Fls(Alloc|Free|GetValue|SetValue)|' +
-  'GetThreadId|GetProcessIdOfThread|GetSystemTimePreciseAsFileTime|GetLogicalProcessorInformationEx|CreateFile2|RegGetValue\w*)$'
 if ($Stages -contains 'check') {
   Log '== stage check'
   $problems = @()
@@ -304,15 +282,8 @@ if ($Stages -contains 'check') {
       } else {
         $h = & $Dumpbin /headers $dll | Out-String
         $sub = [regex]::Match($h, '([\d.]+) subsystem version').Groups[1].Value
-        $want = if ($Cfg[$v].xp) { if ($Cfg[$v].arch -eq 'x64') { '5.02' } else { '5.01' } } else { '6.00' }   # v145: measured below
+        $want = '6.00'
         if ($sub -ne $want) { $problems += "$v`: $(Split-Path $dll -Leaf) subsystem $sub, expected $want" }
-        if ($Cfg[$v].xp) {
-          # XP: no import of a Vista+ API (e.g. zstd's multithreading: condition variables). Builds silently, but the
-          # DLL then does not load on XP ("entry point not found"). A list of the usual suspects, not complete.
-          $imps = & $Dumpbin /imports $dll | Select-String '^\s+[0-9A-F]+\s+(\w+)\s*$' | ForEach-Object { $_.Matches[0].Groups[1].Value }
-          $vista = $imps | Where-Object { $_ -match $VistaApis }
-          if ($vista) { $problems += "$v`: $(Split-Path $dll -Leaf) imports Vista+ functions: $(($vista | Sort-Object -Unique) -join ', ')" }
-        }
       }
     }
     # PDB reference: exactly <dll name>.pdb (no build machine folder, no unexpanded/escaped %_PDB%)
@@ -365,7 +336,7 @@ if ($Stages -contains 'pack') {
     if (Test-Path "$b\avs_core\Release\AviSynth.exp") { Copy-Item "$b\avs_core\Release\AviSynth.exp" "$d\c_api" }
     Copy-Item "$b\Output\include" "$d\include" -Recurse
     Get-ChildItem "$b\Output\plugins" -Filter *.dll | Copy-Item -Destination "$d\plugins"
-    # system\ stays empty for all variants (3.7.6: DevIL.dll of the DevIL SDK for XP; now DevIL is static there too)
+    # system\ stays empty (DevIL is linked statically into ImageSeq)
   }
   # PDBs (separate asset): same layout as the binaries, <variant>\AviSynth.pdb, <variant>\plugins\<plugin>.pdb
   $PP = Join-Path $OutRoot "$Name-pdb"
@@ -392,7 +363,7 @@ if ($Stages -contains 'pack') {
   Log ("pack: {0} ({1:N0} bytes)" -f $z, (Get-Item $z).Length)
   # which 7-Zip can extract the packs (for the release notes). 7-Zip 23.00+ applies its ARM64 filter (method 0A) to
   # ARM64 DLLs automatically; 7-Zip before 23.00 then reports "Unsupported method" for those files (the 3.7.6 pack had
-  # it). Current 7-Zip still runs on XP/2000, so an XP user just needs a current 7-Zip.
+  # it).
   foreach ($arc in $zp, $z) {
     $methods = @(& $SevenZip l -slt $arc | Select-String '^Method = (.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value -split ' ' } |
       ForEach-Object { ($_ -split ':')[0] } | Where-Object { $_ } | Sort-Object -Unique)
@@ -413,17 +384,14 @@ if ($Stages -contains 'pack') {
 
 # ======================================================================================================
 #  STAGE installer (Inno Setup; scripts in distrib\WinInstaller, driven by /D defines)
-#    main  : x86 + x64 (v143), MinVersion Win7 SP1, the 14.44 VC++ redistributable (as 3.7.6), docs + SDK components
-#    xp    : x86-xp + x64-xp, the 14.27 XP redistributable included (script default). Inno Setup 5.6.1 (the last one
-#            supporting XP) with MinVer=5.1sp3; without it Inno Setup 6 with 6.1sp1 (6.3+/7.x reject < 6.1): not for XP.
+#    main  : x86 + x64 (ClangCL or v145, and v145 as _msvc next to ClangCL), MinVersion 10.0, the current VC++
+#            redistributable, docs + SDK components
 #    arm64 : the cmake --install tree as usr\aarch64-w64-mingw32 (the script's layout), docs + SDK on
 # ======================================================================================================
 if ($Stages -contains 'installer') {
   Log '== stage installer'
   if ($WinVariants) {   # the Windows installers (Inno Setup)
   if (-not (Test-Path $Iscc)) { Fail "ISCC (Inno Setup 6) not found: $Iscc" }
-  $HaveIs5 = Test-Path $Iscc5
-  if (-not $HaveIs5) { Log "WARNING: Inno Setup 5 not found ($Iscc5): main + XP installers with Inno Setup 6, the XP one will not run on XP" }
   if (-not (Test-Path "$DocsHtml\index.html")) { Fail "no HTML docs at $DocsHtml (run stage docs)" }
   $S = Join-Path $BuildRoot 'installer-stage'
   if (Test-Path $S) { Remove-Item -Recurse -Force $S }
@@ -436,8 +404,7 @@ if ($Stages -contains 'installer') {
       Copy-Item "$b\Output" "$S\$v\Output" -Recurse
     }
   }
-  # the rolling redistributable (v145 build) is refreshed before every release (distrib\Prerequisites\keep.me);
-  # the 14.44 and 14.27 ones are frozen and kept under their versioned names
+  # the rolling redistributable is refreshed before every release (distrib\Prerequisites\keep.me)
   if ($RefreshRedist) {
     foreach ($a in 'x86', 'x64', 'arm64') {
       $dst = "$SourceRoot\distrib\Prerequisites\VC_redist.$a.exe"; $tmp = "$dst.download"
@@ -450,21 +417,13 @@ if ($Stages -contains 'installer') {
   }
   $wi = "$SourceRoot\distrib\WinInstaller"
   $innoJobs = @()
-  if ($Variants -contains 'x86-v143' -and $Variants -contains 'x64-v143') {
-    # Windows 7 SP1 / 8.x: the frozen 14.44 redistributable
-    $innoJobs += @{ iss = 'avisynth+.iss'; out = "${Name}_win7"; is5 = $true; d = @("/DBuildDir32=$S\x86-v143", "/DBuildDir64=$S\x64-v143", '/DMinVer=6.1sp1', '/DWITH_VC_REDIST', "/DVcRedistX86=$VcRedistWin7X86", "/DVcRedistX64=$VcRedistWin7X64") }
-  }
-  # Windows 10+ (modern builds): the rolling (latest) redistributable, installed as VC_redist.x86/x64.exe (script
+  # Windows 10/11: the rolling (latest) redistributable, installed as VC_redist.x86/x64.exe (script
   # defaults). clang-cl, when built, is the default <name>.exe and MSVC v145 the <name>_msvc.exe
   $modernJobs = @(@{ ts = 'clangcl'; out = $Name }, @{ ts = 'v145'; out = $(if ($HasClangCL) { "${Name}_msvc" } else { $Name }) })
   foreach ($m in $modernJobs) {
     if ($Variants -contains "x86-$($m.ts)" -and $Variants -contains "x64-$($m.ts)") {
-      $innoJobs += @{ iss = 'avisynth+.iss'; out = $m.out; is5 = $true; d = @("/DBuildDir32=$S\x86-$($m.ts)", "/DBuildDir64=$S\x64-$($m.ts)", '/DMinVer=10.0', '/DWITH_VC_REDIST') }
+      $innoJobs += @{ iss = 'avisynth+.iss'; out = $m.out; d = @("/DBuildDir32=$S\x86-$($m.ts)", "/DBuildDir64=$S\x64-$($m.ts)", '/DMinVer=10.0', '/DWITH_VC_REDIST') }
     }
-  }
-  if ($Variants -contains 'x86-xp' -and $Variants -contains 'x64-xp') {
-    $xpMin = if ($HaveIs5) { '5.1sp3' } else { '6.1sp1' }   # IS 6.3+/7.x: MinVersion >= 6.1 (6.2.x accepted 6.0)
-    $innoJobs += @{ iss = 'avisynth+.iss'; out = "${Name}_xp"; is5 = $true; d = @("/DBuildDir32=$S\x86-xp", "/DBuildDir64=$S\x64-xp", "/DMinVer=$xpMin") }
   }
   if ($Variants -contains 'arm64') {
     $innoJobs += @{ iss = 'avisynth+_arm64.iss'; out = "${Name}_arm64"; d = @("/DBuildDir64=$S\arm64", '/DWITH_SDK', '/DWITH_DOCS') }
@@ -472,9 +431,8 @@ if ($Stages -contains 'installer') {
   Push-Location $wi
   try {
     foreach ($j in $innoJobs) {
-      $cc = if ($j.is5 -and $HaveIs5) { $Iscc5 } else { $Iscc }
-      Log "ISCC $($j.iss) -> $($j.out).exe ($cc)"
-      Run $cc (@('/Q', "/O$OutRoot", "/F$($j.out)") + $j.d + @($j.iss)) "ISCC $($j.out)"
+      Log "ISCC $($j.iss) -> $($j.out).exe"
+      Run $Iscc (@('/Q', "/O$OutRoot", "/F$($j.out)") + $j.d + @($j.iss)) "ISCC $($j.out)"
       Log ("installer: {0}\{1}.exe ({2:N0} bytes)" -f $OutRoot, $j.out, (Get-Item "$OutRoot\$($j.out).exe").Length)
     }
   } finally { Pop-Location }

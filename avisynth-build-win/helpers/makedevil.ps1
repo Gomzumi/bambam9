@@ -5,21 +5,13 @@
 # libdeflate, lerc, zstd, libtiff, libsquish, JasPer, DevIL (no OpenEXR, lcms2, libwebp, libmng).
 #
 #   -Target msvc-x64 | msvc-x86     MSVC (Visual Studio generator, -T $Toolset, default v143)
-#           -Toolset v141_xp        Windows XP (VS 2022 generator by default); XP-specific changes, see "XP" below
 #   -Target mingw-arm64             llvm-mingw aarch64 (Ninja, toolchains\llvm-mingw-aarch64.cmake), Windows on ARM64
 #   -Target mingw-x64               llvm-mingw x86_64 (Ninja, toolchains\llvm-mingw-x86_64.cmake), Windows x64
 #   -Target macos-arm64 | macos-x86_64   macOS, cross-compiled (Ninja, toolchains\clang-macos-<arch>.cmake: llvm-mingw
 #                                   clang, lld Mach-O, Apple's MacOSX.sdk; see contributing/cross_macos.rst)
 #   -Clean                          delete the prefix and the build folders first
 #
-# XP (v141_xp, the VS 2017 compiler), with the current library versions:
-#   libdeflate  1.26+ requires C11 / VS 2019 16.8 (#error): libdeflate 1.25 for XP (VS 2015+)
-#   JasPer      jas_malloc.c includes sysinfoapi.h and calls GetPhysicallyInstalledSystemMemory (Vista SP1+):
-#               replaced with GlobalMemoryStatusEx (XP); the guide comments it out instead (memory size unknown)
-#   zstd        its multithreading uses Windows condition variables (Vista+): ZSTD_MULTITHREAD_SUPPORT=OFF
-#               (builds without error, but ImageSeq would then not load on XP)
-#   runtime     projects with cmake_minimum_required < 3.15 lose /MD with v141_xp (empty RuntimeLibrary ->
-#               /MT): CMP0091 NEW, so CMAKE_MSVC_RUNTIME_LIBRARY applies
+# Windows 10/11 only (the XP build, v141_xp, has been removed).
 #
 # Sources : C:\avsplus-build-deps\devil-src\<lib>          (shared by all targets, pinned below)
 # Builds  : C:\avsplus-build-deps\devil-build\<target>\<lib>
@@ -45,8 +37,7 @@ $Pins = [ordered]@{
   'libjpeg-turbo' = @{ kind = 'git'; url = 'https://github.com/libjpeg-turbo/libjpeg-turbo'; ref = '3.2.1' }
   'libpng'        = @{ kind = 'git'; url = 'https://github.com/pnggroup/libpng'; ref = 'v1.6.59' }
   'jbigkit'       = @{ kind = 'git'; url = 'https://github.com/qyot27/jbigkit'; ref = '6ca37b1c608b5b5038a13549fb5022bd48934ae3' } # mingw-w64 branch (CMake build)
-  'libdeflate'    = @{ kind = 'git'; url = 'https://github.com/ebiggers/libdeflate'; ref = 'v1.27'; xp = 'never' }
-  'libdeflate-xp' = @{ kind = 'git'; url = 'https://github.com/ebiggers/libdeflate'; ref = 'v1.25'; xp = 'only' }  # last for VS 2017 (v141_xp)
+  'libdeflate'    = @{ kind = 'git'; url = 'https://github.com/ebiggers/libdeflate'; ref = 'v1.27' }
   'lerc'          = @{ kind = 'git'; url = 'https://github.com/esri/lerc'; ref = 'v4.3.0' }
   'zstd'          = @{ kind = 'git'; url = 'https://github.com/facebook/zstd'; ref = 'v1.6.0' }
   'libtiff'       = @{ kind = 'git'; url = 'https://gitlab.com/libtiff/libtiff.git'; ref = 'v4.7.2' }
@@ -58,11 +49,8 @@ $JasperPatchUrl = 'https://gist.githubusercontent.com/qyot27/b362b3e3834485c3e7b
 
 $SrcRoot   = 'C:\avsplus-build-deps\devil-src'
 $IsMsvc    = $Target -like 'msvc-*'
-$IsXp      = $IsMsvc -and $Toolset -eq 'v141_xp'
 $IsMac     = $Target -like 'macos-*'
-if ($IsXp -and -not $PSBoundParameters.ContainsKey('Generator')) { $Generator = 'Visual Studio 17 2022' }  # VS 2026 has no v141_xp
-# the pins this target uses (libdeflate: one of the two)
-$Used = @($Pins.Keys | Where-Object { $x = $Pins[$_].xp; -not $x -or ($x -eq 'only' -and $IsXp) -or ($x -eq 'never' -and -not $IsXp) })
+$Used = @($Pins.Keys)
 $Tag       = if ($IsMsvc) { "$Target-$Toolset" } else { $Target }
 $BuildRoot = "C:\avsplus-build-deps\devil-build\$Tag"
 $Prefix    = "C:\avsplus_build_deps\devil-$Tag"
@@ -123,8 +111,7 @@ function Build-CMake($name, $srcSub, [string[]]$opts, $srcName = $name) {
   $common = @("-DCMAKE_INSTALL_PREFIX=$PrefixFwd", "-DCMAKE_PREFIX_PATH=$PrefixFwd",
       '-DCMAKE_POLICY_VERSION_MINIMUM=3.5', '-DBUILD_SHARED_LIBS=OFF')
   if ($IsMsvc) {
-    # XP: CMP0091 NEW, else old-policy projects get an empty RuntimeLibrary (= /MT) with v141_xp
-    $rt = @('-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL') + $(if ($IsXp) { @('-DCMAKE_POLICY_DEFAULT_CMP0091=NEW') } else { @() })
+    $rt = @('-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL')
     Run cmake (@('-S', $src, '-B', $bld, '-G', $Generator, '-A', $Arch, '-T', $Toolset) + $rt + $common + $opts)
     Run cmake @('--build', $bld, '--config', 'Release', '--target', 'install', '--', '-m', '-v:minimal')
   } else {
@@ -162,31 +149,6 @@ foreach ($lang in 'french', 'german', 'italian', 'spanish') {
   [IO.File]::WriteAllText($h, $txt, (New-Object Text.UTF8Encoding($false)))
 }
 
-# XP: JasPer's total memory query (GetPhysicallyInstalledSystemMemory, Vista SP1+, sysinfoapi.h) ->
-# GlobalMemoryStatusEx (XP), so JasPer still knows the memory size (the guide's kludge makes it 0)
-if ($IsXp) {
-  $jm = "$SrcRoot\jasper\src\libjasper\base\jas_malloc.c"
-  $t = [IO.File]::ReadAllText($jm)
-  # Sanity checks instead of trusting the pattern: the JasPer source may have changed shape since 4.2.9.
-  $incPat = '(?m)^#\s*include <sysinfoapi\.h>\r?\n'
-  $bodyPat = '(?s)ULONGLONG mem_size_in_kb;.*?: SIZE_MAX;'
-  if ([regex]::Matches($t, $incPat).Count -ne 1) { throw 'JasPer XP patch: expected exactly one sysinfoapi.h include in jas_malloc.c' }
-  $bm = [regex]::Matches($t, $bodyPat)
-  if ($bm.Count -ne 1) { throw "JasPer XP patch: expected one memory query body, found $($bm.Count) (jas_malloc.c changed?)" }
-  # the replaced span must be the small body of the one function: short, and it must hold the Vista+ call
-  $span = $bm[0].Value
-  if (($span -split "`n").Count -gt 20 -or $span -notmatch 'GetPhysicallyInstalledSystemMemory') { throw 'JasPer XP patch: the matched span is not the GetPhysicallyInstalledSystemMemory block' }
-  $t2 = [regex]::Replace($t, $incPat, '')
-  $t2 = [regex]::Replace($t2, $bodyPat,
-    "MEMORYSTATUSEX ms; /* XP: GlobalMemoryStatusEx instead of GetPhysicallyInstalledSystemMemory (Vista SP1+) */`n`tms.dwLength = sizeof(ms);`n`tif (!GlobalMemoryStatusEx(&ms)) {`n`t`treturn 0;`n`t}`n`treturn (ms.ullTotalPhys < SIZE_MAX) ? JAS_CAST(size_t, ms.ullTotalPhys) : SIZE_MAX;")
-  $open = { param($s) ($s.ToCharArray() | Where-Object { $_ -eq '{' }).Count - ($s.ToCharArray() | Where-Object { $_ -eq '}' }).Count }
-  if ($t2 -match 'GetPhysicallyInstalledSystemMemory\(' -or $t2 -match 'sysinfoapi\.h' -or
-      [regex]::Matches($t2, 'GlobalMemoryStatusEx\(').Count -ne 1 -or (& $open $t2) -ne (& $open $t)) {
-    throw 'JasPer XP patch did not apply cleanly (Vista+ call left, or the new call count / brace balance is wrong)'
-  }
-  [IO.File]::WriteAllText($jm, $t2)
-}
-
 $cpu = if ($Arch -eq 'x64' -or $Arch -eq 'x86_64') { 'x86_64' } elseif ($Arch -eq 'arm64') { 'aarch64' } else { 'i686' }
 Build-CMake 'zlib-ng'       '' @('-DZLIB_COMPAT=ON', '-DZLIB_ENABLE_TESTS=OFF', '-DWITH_GTEST=OFF', "-DPKGCONFIG_INSTALL_DIR=$PrefixFwd/lib/pkgconfig")
 Build-CMake 'xz'            '' @('-DXZ_TOOL_XZ=OFF', '-DXZ_TOOL_XZDEC=OFF', '-DXZ_TOOL_LZMADEC=OFF', '-DXZ_TOOL_LZMAINFO=OFF', '-DXZ_TOOL_SCRIPTS=OFF', '-DXZ_DOC=OFF', '-DXZ_NLS=OFF', '-DBUILD_TESTING=OFF')
@@ -201,9 +163,9 @@ $zlibLib = @("$PrefixFwd/lib/zlibstatic.lib", "$PrefixFwd/lib/libz.a", "$PrefixF
 if (-not $zlibLib -and ($Only.Count -eq 0 -or $Only -contains 'libpng')) { throw 'zlib-ng static library not found in the prefix' }
 Build-CMake 'libpng'        '' @('-DPNG_SHARED=OFF', '-DPNG_TESTS=OFF', '-DPNG_TOOLS=OFF', "-DZLIB_INCLUDE_DIR=$PrefixFwd/include", "-DZLIB_LIBRARY=$zlibLib")
 Build-CMake 'jbigkit'       '' @()
-Build-CMake 'libdeflate'    '' @('-DLIBDEFLATE_BUILD_SHARED_LIB=OFF', '-DLIBDEFLATE_BUILD_GZIP=OFF', $(if ($IsMsvc) { '-DCMAKE_C_FLAGS_RELEASE=/MD /O2 /DNDEBUG' } else { '-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG' })) $(if ($IsXp) { 'libdeflate-xp' } else { 'libdeflate' })  # MSVC: its default drops /MD
+Build-CMake 'libdeflate'    '' @('-DLIBDEFLATE_BUILD_SHARED_LIB=OFF', '-DLIBDEFLATE_BUILD_GZIP=OFF', $(if ($IsMsvc) { '-DCMAKE_C_FLAGS_RELEASE=/MD /O2 /DNDEBUG' } else { '-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG' }))  # MSVC: its default drops /MD
 Build-CMake 'lerc'          '' @()
-Build-CMake 'zstd'          'build/cmake' (@('-DZSTD_BUILD_SHARED=OFF', '-DZSTD_BUILD_PROGRAMS=OFF', '-DZSTD_BUILD_TESTS=OFF') + $(if ($IsXp) { @('-DZSTD_MULTITHREAD_SUPPORT=OFF') } else { @() }))  # XP: no condition variables
+Build-CMake 'zstd'          'build/cmake' @('-DZSTD_BUILD_SHARED=OFF', '-DZSTD_BUILD_PROGRAMS=OFF', '-DZSTD_BUILD_TESTS=OFF')
 Build-CMake 'libtiff'       '' @('-Dtiff-docs=OFF', '-Dtiff-tools=OFF', '-Dtiff-tests=OFF', '-Dtiff-contrib=OFF', '-Dwebp=OFF', $(if ($IsMsvc) { '-DCMAKE_C_FLAGS=-DLZMA_API_STATIC /DWIN32 /D_WINDOWS' } else { '-DCMAKE_C_FLAGS=-DLZMA_API_STATIC' }))
 # libtiff's installed CMake package does not import its dependencies (Deflate::Deflate etc. unknown to users):
 # remove it, so DevIL's find_package(TIFF) uses the plain library (the deps are linked explicitly by ImageSeq)
